@@ -209,7 +209,7 @@ class RendermanPreferences(AddonPreferences):
                     device.version_major = desc.major
                     device.version_minor = desc.minor
                     device.id = i
-                    device.use = True
+                    device.use = False # default to xpucpu
 
             # now, try and remove devices that no longer exist
             name_list = [device.name for device in self.rman_xpu_gpu_devices]

@@ -28,7 +28,7 @@
             "name": "renderVariant",
             "label": "Renderer",
             "type": "string",
-            "default": "ris",
+            "default": "xpu",
             "widget": "popup",
             "options": "RIS:ris|XPU:xpu",
             "bl_prop_options": "",
