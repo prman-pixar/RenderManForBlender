@@ -2,6 +2,7 @@ from .. import rfb_icons
 from ..rfb_utils import shadergraph_utils
 from ..rfb_utils import draw_utils
 from ..rfb_utils import prefs_utils
+from ..rfb_utils import display_utils
 from ..rfb_logger import rfb_log
 from .rman_ui_base import _RManPanelHeader
 from ..rman_render import RmanRender
@@ -73,7 +74,24 @@ class PRMAN_PT_Renderman_UI_Panel(bpy.types.Panel, _RManPanelHeader):
             rman_rerender_controls = rfb_icons.get_icon("rman_ipr_on")
             op = row.operator('renderman.start_ipr', text="Start IPR to 'it'",
                             icon_value=rman_rerender_controls.icon_id)    
-            op.render_to_it = True                            
+            op.render_to_it = True     
+            row.prop(context.scene, "rm_ipr", text="",
+                    icon=draw_utils.get_open_close_icon(context.scene.rm_render))   
+            if context.scene.rm_ipr:      
+                box = layout.box()
+                box.use_property_split = True
+                box.use_property_decorate = False
+                row = box.row(align=True)
+
+                row.prop(rm, 'blender_ipr_denoiser')
+                if rm.blender_ipr_denoiser == display_utils.RFB_DENOISER_AI:
+                    row = box.row(align=True)
+                    row.prop(rm, 'blender_ipr_aidenoiser_cheapFirstPass')
+                    row = box.row(align=True)
+                    row.prop(rm, 'blender_ipr_aidenoiser_minSamples')
+                    row = box.row(align=True)
+                    row.prop(rm, 'blender_ipr_aidenoiser_interval')                
+                                                  
 
             row = layout.row(align=True)
             rman_batch = rfb_icons.get_icon("rman_batch")
