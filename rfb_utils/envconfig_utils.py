@@ -200,6 +200,7 @@ class RmanEnvConfig(object):
         if not os.path.exists(rman_packages):
             return False
         
+        #sys.path.append('/home/ihsieh/OSS/quicklynoiseless/build/tensorrt/python/')
         sys.path.append(rman_packages)        
         sys.path.append(os.path.join(self.rmantree, 'bin'))
         pythonbindings = os.path.join(self.rmantree, 'bin', 'pythonbindings')
