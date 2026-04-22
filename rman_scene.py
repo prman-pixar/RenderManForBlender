@@ -1286,7 +1286,6 @@ class RmanScene(object):
         ociocolorspacename = color_manager_blender.get_colorspace_name()
         options.SetString('user:ocioconfigpath', ocioconfig)
         options.SetString('user:ociocolorspacename', ociocolorspacename)
-        options.SetInteger('user:ocioenabled', 1 if ocioconfig else 0)
 
         self.sg_scene.SetOptions(options)
 
