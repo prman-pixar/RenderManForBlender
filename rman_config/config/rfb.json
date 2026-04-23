@@ -121,7 +121,21 @@
         "PxrHalfBufferErrorFilter.args",
         "PxrLightSaturation.args",
         "PxrWhitePointDisplayFilter.args",
-        "PxrWhitePointSampleFilter.args"
+        "PxrWhitePointSampleFilter.args", 
+        "MaterialXAdd.args", 
+        "MaterialXConductor.args", 
+        "MaterialXDielectric.args", 
+        "MaterialXLayer.args", 
+        "MaterialXMix.args", 
+        "MaterialXMultiply.args", 
+        "MaterialXSheen.args", 
+        "MaterialXSeparate2.oso", 
+        "MaterialXSubsurface.args", 
+        "MaterialXTranslucent.args", 
+        "MaterialXBurleyDiffuse.args", 
+        "MaterialXGeneralizedSchlick.args", 
+        "MaterialXOrenNayarDiffuse.args"
+
     ],
     "user tokens": []  
 }
