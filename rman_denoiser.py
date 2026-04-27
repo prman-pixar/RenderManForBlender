@@ -72,8 +72,9 @@ class RmanDenoiser:
             self.denoiser.disableWarping()
         
         else:
-            self.gpu_bootstrap_thread = threading.Thread(target=self.boostrap_gpu, args=(qn,))
-            self.gpu_bootstrap_thread.start()    
+            #self.gpu_bootstrap_thread = threading.Thread(target=self.boostrap_gpu, args=(qn,))
+            #self.gpu_bootstrap_thread.start()    
+            self.boostrap_gpu(qn)
 
     def denoise(self, passes, render, render_border):
         if self.denoiser is None:

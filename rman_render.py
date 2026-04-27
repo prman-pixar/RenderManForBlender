@@ -1,6 +1,7 @@
 import time
 import os
 import rman
+import ice
 import bpy
 import sys
 from .rman_constants import (
@@ -27,13 +28,6 @@ import math
 import gpu
 from gpu_extras.batch import batch_for_shader
 from gpu_extras.presets import draw_texture_2d
-
-# OIIO
-try:
-    import thirdparty.OpenImageIO as oiio
-except ImportError as e:
-    rfb_log().debug("Cannot import thirdpart.OpenImageIO. Use Blender's.")
-    import OpenImageIO as oiio
 
 # utils
 from .rfb_utils.envconfig_utils import envconfig
@@ -65,26 +59,36 @@ D_QUICKLYNOISELESS = None
 DRAW_THREAD = None
 RMAN_STATS_THREAD = None
 
-# map Blender display file format to OIIO format string
-BLENDER_TO_OIIO_DSPY = {
-    'TIFF':      'tif',
-    'TARGA':     'tga',
-    'TARGA_RAW': 'tga',
-    'JPEG':      'jpg',
-    'JPEG2000':  'jpg',
-    'OPEN_EXR':  'exr',
-    'CINEON':    'cin',
-    'PNG':       'png'
+# map Blender display file format
+# to ice format
+BLENDER_TO_ICE_DSPY = {
+    'TIFF': ice.constants.FMT_TIFFFLOAT, 
+    'TARGA': ice.constants.FMT_TGA,
+    'TARGA_RAW': ice.constants.FMT_TGA, 
+    'JPEG': ice.constants.FMT_JPEG,
+    'JPEG2000': ice.constants.FMT_JPEG,
+    'OPEN_EXR': ice.constants.FMT_EXRFLOAT,
+    'CINEON': ice.constants.FMT_CINEON,
+    'PNG': ice.constants.FMT_PNG
 }
 
-# map rman display driver name to file extension
-RMAN_TO_OIIO_DSPY = {
-    'tiff':    'tif',
-    'targa':   'tga',
-    'openexr': 'exr',
-    'png':     'png'
+# map ice format to a file extension
+ICE_EXT_MAP = {
+    ice.constants.FMT_TIFFFLOAT: 'tif', 
+    ice.constants.FMT_TGA: 'tga', 
+    ice.constants.FMT_JPEG: 'jpg',
+    ice.constants.FMT_EXRFLOAT: 'exr',
+    ice.constants.FMT_CINEON: 'cin',
+    ice.constants.FMT_PNG: 'png'
 }
 
+# map rman display to ice format
+RMAN_TO_ICE_DSPY = {
+    'tiff': ice.constants.FMT_TIFFFLOAT, 
+    'targa': ice.constants.FMT_TGA,
+    'openexr': ice.constants.FMT_EXRFLOAT,    
+    'png': ice.constants.FMT_PNG
+}
 
 RMAN_QT_PROGRESS = None
 
@@ -485,10 +489,6 @@ class BlRenderResultHelper:
         self.height = -1
         self.size_x = -1
         self.size_y = -1
-        self.start_x = -1
-        self.end_x = -1
-        self.start_y = -1
-        self.end_y = -1
         self.bl_result = None
         self.bl_image_rps = dict()
         self.render = None
@@ -496,8 +496,6 @@ class BlRenderResultHelper:
         self.image_scale = -1
         self.write_aovs = False
         self.render_border = None
-        self.var_passes = None
-        self.denoised_passes = None
 
     @staticmethod
     def write_empty_result(rman_render, bl_layer):
@@ -539,10 +537,10 @@ class BlRenderResultHelper:
 
         self.size_x = self.width
         self.size_y = self.height
-        self.start_x = 0
-        self.end_x = self.width
-        self.start_y = 0
-        self.end_y = self.height        
+        start_x = 0
+        end_x = self.width
+        start_y = 0
+        end_y = self.height        
         if self.render.use_border: 
 
             res_x = self.render.resolution_x
@@ -556,17 +554,17 @@ class BlRenderResultHelper:
             crop_res_x = math.ceil(res_x * (max_x - min_x))
             crop_res_y = math.ceil(res_y * (max_y - min_y))
 
-            self.start_y = int(res_y * min_y)
-            self.start_x = int(res_x * min_x)
-            self.end_y = self.start_y + crop_res_y
-            self.end_x = self.start_x + crop_res_x
+            start_y = int(res_y * min_y)
+            start_x = int(res_x * min_x)
+            end_y = start_y + crop_res_y
+            end_x = start_x + crop_res_x
 
             self.size_x = crop_res_x
             self.size_y = crop_res_y       
 
-            self.size_x, self.size_y, self.start_y, self.end_y, self.start_x, self.end_x = scene_utils.get_render_borders(self.render, self.height, self.width)
+            self.size_x, self.size_y, start_y, end_y, start_x, end_x = scene_utils.get_render_borders(self.render, self.height, self.width)
                         
-            self.render_border = [self.start_y, self.end_y, self.start_x, end_x]
+            self.render_border = [start_y, end_y, start_x, end_x]
 
         self.bl_result = self.rman_render.bl_engine.begin_result(0, 0,
                                     self.size_x,    
@@ -580,10 +578,10 @@ class BlRenderResultHelper:
             self.size_x = self.bl_result.resolution_x
             self.size_y = self.bl_result.resolution_y
 
-            self.end_x = self.start_x + self.size_x
-            self.end_y = self.start_y + self.size_y
+            end_x = start_x + self.size_x
+            end_y = start_y + self.size_y
 
-            self.render_border = [self.start_y, self.end_y, self.start_x, self.end_x]
+            self.render_border = [start_y, end_y, start_x, end_x]
 
         if self.render.use_crop_to_border:
             self.width = self.size_x
@@ -593,7 +591,6 @@ class BlRenderResultHelper:
 
         self.render = self.rman_render.rman_scene.bl_scene.render
         self.render_view = self.rman_render.bl_engine.active_view_get()
-        self.denoised_passes = None
         # register any AOV's as passes
         for i, dspy_nm in enumerate(self.dspy_dict['displays'].keys()):
             if i == 0:
@@ -643,15 +640,15 @@ class BlRenderResultHelper:
             self.rman_render.bl_engine.update_result(self.bl_result)
 
     def denoise_passes(self):
-        self.var_passes = self.rman_render._get_denoise_passes(self.width, self.height, self.dspy_dict)
-        if not self.var_passes:
+        passes = self.rman_render._get_denoise_passes(self.width, self.height, self.dspy_dict)
+        if not passes:
             return
-        self.denoised_passes = self.rman_render.rman_denoiser.denoise(self.var_passes, self.render, self.render_border)
-        if self.denoised_passes is None:
+        denoised_passes = self.rman_render.rman_denoiser.denoise(passes, self.render, self.render_border)
+        if denoised_passes is None:
             return
-        for i, dspy_nm in enumerate(self.denoised_passes.keys()):
+        for i, dspy_nm in enumerate(denoised_passes.keys()):
             rp = self.bl_image_rps[i]
-            denoised_image = self.denoised_passes[dspy_nm]
+            denoised_image = denoised_passes[dspy_nm]
             if denoised_image is None:
                 continue
             rp.rect = denoised_image
@@ -665,6 +662,8 @@ class BlRenderResultHelper:
 
             # check if we should write out the AOVs
             if self.write_aovs:
+                use_ice = hasattr(ice, 'FromArray')
+                img_format = ice.constants.FMT_EXRFLOAT
                 ext = 'exr'
                 for i, dspy_nm in enumerate(self.dspy_dict['displays'].keys()):
                     if dspy_nm in ['optix_denoiser_albedo', 'optix_denoiser_normal']:
@@ -676,42 +675,29 @@ class BlRenderResultHelper:
                         # write out the beauty with a 'raw' substring
                     #    toks = os.path.splitext(filepath)
                     #    filepath = '%s_beauty_raw.exr' % (toks[0])
-
-                    buffer = None
-                    height = self.end_y - self.start_y
-                    width = self.end_x - self.start_x
-                    if i != 0 and self.denoised_passes:
-                        buffer = self.denoised_passes[dspy_nm]
-                        num_channels = self.var_passes[dspy_nm]["num_channels"]
-                        buffer.shape = (height, width, num_channels )
                     
-                    if buffer is None:
-                        buffer = self.rman_render._get_buffer(self.width, self.height, image_num=i,
-                                        raw_buffer=True, as_flat=False, render=self.render,
+                    if use_ice:
+                        buffer = self.rman_render._get_buffer(self.width, self.height, image_num=i, raw_buffer=True, as_flat=False, render=self.render,
                                         render_border=self.render_border)
-                    if buffer is None:
-                        continue
+                        if buffer is None:
+                            continue
 
-                    # get format/extension
-                    ext = 'exr'
-                    if not display_utils.using_rman_displays(bl_view_layer=self.bl_layer):
-                        ext = BLENDER_TO_OIIO_DSPY.get(self.bl_scene.render.image_settings.file_format, ext)
-                    else:
-                        rman_dspy = self.dspy_dict['displays'][dspy_nm].get('originalDriver', '')
-                        if rman_dspy != "":
-                            ext = RMAN_TO_OIIO_DSPY.get(rman_dspy, ext)
+                        # use ice to save out the image
+                        img = ice.FromArray(buffer)
+                        img = img.Flip(False, True, False)
+                        img_format = ice.constants.FMT_EXRFLOAT
+                        if not display_utils.using_rman_displays(bl_view_layer=self.bl_layer):                            
+                            img_format = BLENDER_TO_ICE_DSPY.get(self.bl_scene.render.image_settings.file_format, img_format)
+                        else:
+                            rman_dspy =  self.dspy_dict['displays'][dspy_nm].get('originalDriver', '')
+                            if rman_dspy != "":
+                                img_format = RMAN_TO_ICE_DSPY.get(rman_dspy, img_format)
 
-                    toks = os.path.splitext(filepath)
-                    filepath = '%s.%s' % (toks[0], ext)
-
-                    # Flip Y
-                    flipped = numpy.flip(buffer, axis=0).copy()
-                    height_buf, width_buf, nchannels = flipped.shape
-                    spec = oiio.ImageSpec(width_buf, height_buf, nchannels, oiio.FLOAT)
-                    out = oiio.ImageOutput.create(filepath)
-                    out.open(filepath, spec)
-                    out.write_image(flipped)
-                    out.close()                        
+                        # change file extension                            
+                        toks = os.path.splitext(filepath)
+                        ext = ICE_EXT_MAP.get(img_format)
+                        filepath = '%s.%s' % (toks[0], ext)  
+                        img.Save(filepath, img_format)        
 
 class RmanRender(object):
     '''
@@ -2095,26 +2081,31 @@ class RmanRender(object):
 
         nm = 'rman_viewport_snapshot_<F4>_%d.exr' % len(bpy.data.images)
         nm = string_utils.expand_string(nm)
-        buffer = self._get_buffer(width, height, as_flat=False, raw_buffer=True)
-        if buffer is None:
-            rfb_log().error("Could not save snapshot.")
-            return
+        if hasattr(ice, 'FromArray'):
+            buffer = self._get_buffer(width, height, as_flat=False, raw_buffer=True)  
+            if buffer is None:
+                rfb_log().error("Could not save snapshot.")
+                return                  
+            img = ice.FromArray(buffer)
+            img = img.Flip(False, True, False)
+            filepath = os.path.join(bpy.app.tempdir, nm)
+            img.Save(filepath, ice.constants.FMT_EXRFLOAT)
+            bpy.ops.image.open('EXEC_DEFAULT', filepath=filepath)
+            for img in bpy.data.images:
+                if img.filepath == filepath:
+                    img.pack()
+            os.remove(filepath)
+        else:
+            buffer = self._get_buffer(width, height)
+            if buffer is None:
+                rfb_log().error("Could not save snapshot.")
+                return
 
-        # flip Y
-        flipped = numpy.flip(buffer, axis=0).copy()
-        h, w, nchannels = flipped.shape
-        spec = oiio.ImageSpec(w, h, nchannels, oiio.FLOAT)
-        filepath = os.path.join(bpy.app.tempdir, nm)
-        out = oiio.ImageOutput.create(filepath)
-        out.open(filepath, spec)
-        out.write_image(flipped)
-        out.close()
-
-        bpy.ops.image.open('EXEC_DEFAULT', filepath=filepath)
-        for img in bpy.data.images:
-            if img.filepath == filepath:
-                img.pack()
-        os.remove(filepath)        
+            img = bpy.data.images.new(nm, width, height, float_buffer=True, alpha=True) 
+            if isinstance(buffer, numpy.ndarray):
+                buffer = buffer.tolist()               
+            img.pixels.foreach_set(buffer)
+            img.update()            
        
     def update_scene(self, context, depsgraph):
         #if self.rman_interactive_running:
