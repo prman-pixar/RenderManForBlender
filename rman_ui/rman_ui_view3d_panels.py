@@ -314,25 +314,7 @@ class RENDER_PT_renderman_live_stats(bpy.types.Panel, _RManPanelHeader):
                 box.label(text='%s: %s' % (label, data))            
             if rr.rman_context.is_render_running():
                 box.prop(rm, 'roz_stats_iterations', slider=True, text='Iterations (%d / %d)' % (rr.stats_mgr._iterations, rr.stats_mgr._maxSamples))
-                box.prop(rm, 'roz_stats_progress', slider=True)            
-            '''
-            if rr.stats_mgr.web_socket_enabled:
-                if rr.stats_mgr.is_connected():
-                    for label in rr.stats_mgr.stats_to_draw:
-                        data = rr.stats_mgr.render_live_stats[label]        
-                        box.label(text='%s: %s' % (label, data))        
-                    if rr.rman_context.is_render_running():
-                        box.prop(rm, 'roz_stats_iterations', slider=True, text='Iterations (%d / %d)' % (rr.stats_mgr._iterations, rr.stats_mgr._maxSamples))
-                        box.prop(rm, 'roz_stats_progress', slider=True)
-                
-                    prefs = prefs_utils.get_addon_prefs()
-                    layout.prop(prefs, 'rman_roz_stats_print_level')
-                else:
-                    box.label(text='(not connected)')
-                    layout.operator('renderman.attach_stats_render')
-            else:
-                box.label(text='(live stats disabled)')                        
-            '''
+                box.prop(rm, 'roz_stats_progress', slider=True)
  
 classes = [
     PRMAN_PT_Renderman_UI_Panel,
