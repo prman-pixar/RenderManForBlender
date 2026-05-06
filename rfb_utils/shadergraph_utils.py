@@ -370,17 +370,7 @@ def find_solo_node(nt):
 
 def find_node(material, nodetype):
     if material and material.node_tree:
-        ntree = material.node_tree
-
-        active_output_node = None
-        for node in ntree.nodes:
-            if getattr(node, "bl_idname", None) == nodetype:
-                if getattr(node, "is_active_output", True):
-                    return node
-                if not active_output_node:
-                    active_output_node = node
-        return active_output_node
-
+        return find_node_from_nodetree(material.node_tree, nodetype)
     return None
 
 def find_node_from_nodetree(ntree, nodetype):
@@ -840,6 +830,17 @@ def find_integrator_node(world):
 
     return None
 
+def _find_filter_nodes(world, output_node_type):
+    nodes = []                                                                                                                                                   
+    if not world.use_nodes:                                                                                
+        return nodes                                                                                                                                             
+    output = find_node(world, output_node_type)                                                            
+    if output:                                                                                                                                                   
+        for i, socket in enumerate(output.inputs):                                                         
+            if socket.is_linked:                                                                                                                                 
+                nodes.append(socket.links[0].from_node)
+    return nodes   
+
 def find_displayfilter_nodes(world):
     '''Find and return all display filter nodes from the world nodetree
 
@@ -849,18 +850,7 @@ def find_displayfilter_nodes(world):
     Returns:
         (list) - list of display filter nodes
     '''  
-    df_nodes = []      
-    if not world.use_nodes:
-        return df_nodes 
-
-    output = find_node(world, 'RendermanDisplayfiltersOutputNode')
-    if output:
-        for i, socket in enumerate(output.inputs):
-            if socket.is_linked:
-                bl_df_node = socket.links[0].from_node
-                df_nodes.append(bl_df_node)   
-
-    return df_nodes      
+    return _find_filter_nodes(world, 'RendermanDisplayfiltersOutputNode')
 
 def find_samplefilter_nodes(world):
     '''Find and return all sample filter nodes from the world nodetree
@@ -871,18 +861,7 @@ def find_samplefilter_nodes(world):
     Returns:
         (list) - list of sample filter nodes
     '''    
-    sf_nodes = []
-    if not world.use_nodes:
-        return sf_nodes 
-
-    output = find_node(world, 'RendermanSamplefiltersOutputNode')
-    if output:
-        for i, socket in enumerate(output.inputs):
-            if socket.is_linked:
-                bl_sf_node = socket.links[0].from_node
-                sf_nodes.append(bl_sf_node)   
-
-    return sf_nodes
+    return _find_filter_nodes(world, 'RendermanSamplefiltersOutputNode')
 
 def find_projection_node(camera):
     '''Find the projection node, if any
@@ -908,30 +887,10 @@ def find_projection_node(camera):
     return projection_node       
 
 def find_all_stylized_filters(world):
-    nodes = list()
-    output = find_node(world, 'RendermanDisplayfiltersOutputNode')
-    if not output:
-        return nodes   
-
-    for i, socket in enumerate(output.inputs):
-        if socket.is_linked:
-            link = socket.links[0]
-            node = link.from_node    
-            if node.bl_label in RMAN_STYLIZED_FILTERS+RMAN_STYLIZED_XPU_FILTERS:
-                nodes.append(node)
-
-    output = find_node(world, 'RendermanSamplefiltersOutputNode')
-    if not output:
-        return nodes   
-
-    for i, socket in enumerate(output.inputs):
-        if socket.is_linked:
-            link = socket.links[0]
-            node = link.from_node    
-            if node.bl_label in RMAN_STYLIZED_FILTERS+RMAN_STYLIZED_XPU_FILTERS:
-                nodes.append(node)                
-
-    return nodes
+    stylized = RMAN_STYLIZED_FILTERS + RMAN_STYLIZED_XPU_FILTERS                                                                                                 
+    nodes = [n for n in find_displayfilter_nodes(world) if n.bl_label in stylized]                                                                               
+    nodes += [n for n in find_samplefilter_nodes(world) if n.bl_label in stylized]                                                                               
+    return nodes      
                           
 def has_stylized_pattern_node(ob, node=None):
     prop_name = ''
