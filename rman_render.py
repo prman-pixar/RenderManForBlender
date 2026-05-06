@@ -1035,7 +1035,7 @@ class RmanRender(object):
             self.start_export_stats_thread()
             if boot_strapping:
                 # This is our first time exporting
-                if not self.rman_scene.export_for_final_render(depsgraph, self.sg_scene, bl_layer):
+                if not self.rman_scene.export_for_final_render(bpy.context, depsgraph, self.sg_scene, bl_layer):
                     self.stop_render(stop_draw_thread=False)
                     self.del_bl_engine()                           
                     return False                    
@@ -1150,7 +1150,7 @@ class RmanRender(object):
                         rfb_log().debug("Frame: %d" % frame)
                         if frame == bl_scene.frame_start:
                             self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                            self.rman_scene.export_for_final_render(depsgraph, self.sg_scene, bl_view_layer)
+                            self.rman_scene.export_for_final_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                             self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                         else:
                             self.rman_scene_sync.batch_update_scene(bpy.context, depsgraph)
@@ -1180,7 +1180,7 @@ class RmanRender(object):
                         self.bl_engine.frame_set(frame, subframe=0.0)
                         rfb_log().debug("Frame: %d" % frame)
                         self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                        self.rman_scene.export_for_final_render(depsgraph, self.sg_scene, bl_view_layer)
+                        self.rman_scene.export_for_final_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                         self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                             
                         rib_output = string_utils.expand_string(rm.path_rib_output, 
@@ -1220,7 +1220,7 @@ class RmanRender(object):
                 bl_view_layer = depsgraph.view_layer_eval      
                 rfb_log().info("Parsing scene...")      
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)       
-                self.rman_scene.export_for_final_render(depsgraph, self.sg_scene, bl_view_layer)
+                self.rman_scene.export_for_final_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                 rib_output = string_utils.expand_string(rm.path_rib_output, 
                                                         asFilePath=True)            
@@ -1291,7 +1291,7 @@ class RmanRender(object):
             bl_layer = depsgraph.view_layer_eval
             self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
             self.start_export_stats_thread()
-            self.rman_scene.export_for_bake_render(depsgraph, self.sg_scene, bl_layer)
+            self.rman_scene.export_for_bake_render(bpy.context, depsgraph, self.sg_scene, bl_layer)
             self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
 
             self._dump_rib_(self.bl_scene.frame_current)
@@ -1344,7 +1344,7 @@ class RmanRender(object):
                 try:
                     self.bl_engine.frame_set(frame, subframe=0.0)
                     self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                    self.rman_scene.export_for_bake_render(depsgraph, self.sg_scene, bl_view_layer)
+                    self.rman_scene.export_for_bake_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                     self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                     rib_output = string_utils.expand_string(rm.path_rib_output, 
                                                             asFilePath=True)                                                                            
@@ -1373,7 +1373,7 @@ class RmanRender(object):
                 bl_view_layer = depsgraph.view_layer_eval         
                 rfb_log().info("Parsing scene...")
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)             
-                self.rman_scene.export_for_bake_render(depsgraph, self.sg_scene, bl_view_layer)
+                self.rman_scene.export_for_bake_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                 rib_output = string_utils.expand_string(rm.path_rib_output, 
                                                         asFilePath=True)            
@@ -1420,6 +1420,7 @@ class RmanRender(object):
         self.rman_render_into = self.rman_scene.ipr_render_into
         self.bl_viewport = context.space_data
         self.use_qn = (self.bl_scene.renderman.blender_ipr_denoiser == display_utils.RFB_DENOISER_AI)
+        bl_view_layer = depsgraph.view_layer_eval
         
         self.rman_callbacks.clear()
         # register the blender display driver
@@ -1515,7 +1516,7 @@ class RmanRender(object):
                 DRAW_THREAD = functools.partial(draw_threading_func, self)
                 bpy.app.timers.register(DRAW_THREAD, first_interval=0.01)                
 
-            if not self.rman_scene.export_for_interactive_render(context, depsgraph, self.sg_scene):
+            if not self.rman_scene.export_for_interactive_render(context, depsgraph, self.sg_scene, bl_view_layer):
                 if self.bl_engine:
                     self.bl_engine.report({'ERROR'}, 'Cancel requested. Aborting...' )              
                 
@@ -1585,6 +1586,7 @@ class RmanRender(object):
         if self._do_prman_render_begin():
             return False        
         self.bl_scene = depsgraph.scene_eval
+        bl_view_layer = depsgraph.view_layer_eval
 
         rfb_log().debug("Parsing scene...")
         time_start = time.time()                
@@ -1601,7 +1603,7 @@ class RmanRender(object):
 
         self.create_scene(config, render_config)
         self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-        self.rman_scene.export_for_swatch_render(depsgraph, self.sg_scene)
+        self.rman_scene.export_for_swatch_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
         self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
 
         self.rman_context.set_mode(RmanRenderContext.k_render_running | RmanRenderContext.k_swatch_rendering)
@@ -1640,6 +1642,8 @@ class RmanRender(object):
 
         self.rman_context.set_mode_append(RmanRenderContext.k_render_running)
         bl_scene = context.scene
+        depsgraph = context.evaluated_depsgraph_get()
+        bl_view_layer = depsgraph.view_layer_eval
         if self._do_prman_render_begin():
             return False              
         if export_all_frames:
@@ -1653,7 +1657,7 @@ class RmanRender(object):
                 self.create_scene(config, render_config)
                 try:
                     self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                    self.rman_scene.export_for_rib_selection(context, self.sg_scene)
+                    self.rman_scene.export_for_rib_selection(context, depsgraph, self.sg_scene, bl_view_layer)
                     self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                     rib_output = string_utils.expand_string(rib_path, 
                                                         asFilePath=True) 
@@ -1676,7 +1680,7 @@ class RmanRender(object):
             self.create_scene(config, render_config)
             try:
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                self.rman_scene.export_for_rib_selection(context, self.sg_scene)
+                self.rman_scene.export_for_rib_selection(context, depsgraph, self.sg_scene, bl_view_layer)
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                 rib_output = string_utils.expand_string(rib_path, 
                                                     asFilePath=True) 

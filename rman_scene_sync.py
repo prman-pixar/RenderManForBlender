@@ -38,6 +38,15 @@ class RmanUpdate:
         self.updated_prop_name = None
         self.do_clear_instances = True  
 
+    def __str__(self):
+        ostr = '\nRmanUpdate: ------------------------------\n'
+        ostr += 'is_update_geometry: %s\n' %  self.is_updated_geometry
+        ostr += 'is_updated_transform: %s\n' % self.is_updated_transform
+        ostr += 'is_updated_shading: %s\n' % self.is_updated_shading
+        ostr += 'updated_prop_name: %s\n' % self.updated_prop_name
+        ostr += 'do_clear_instances: %s\n' % self.do_clear_instances
+
+        return ostr        
 class RmanSceneSync(object):
     '''
     The RmanSceneSync class handles keeping the RmanScene object in sync
@@ -104,7 +113,7 @@ class RmanSceneSync(object):
         rman_update.is_updated_geometry = kwargs.get('update_geometry', False)
         rman_update.is_updated_attributes = kwargs.get('update_attributes', False)
         rman_update.updated_prop_name = kwargs.get('prop_name', None)
-        rman_update.do_clear_instances = kwargs.get('clear_instances', False)
+        rman_update.do_clear_instances = kwargs.get('clear_instances', True)
         self.rman_updates[ob_key] = rman_update   
         return rman_update                       
 
@@ -126,10 +135,7 @@ class RmanSceneSync(object):
                 for o in list(objects):
                     try:
                         if o.original not in self.rman_updates:
-                            rman_update = RmanUpdate()
-                            rman_update.is_updated_shading = True
-                            rman_update.is_updated_transform = True
-                            self.rman_updates[o.original] = rman_update
+                            self.create_rman_update(o.original, update_shading=True, update_transform=True)
                     except:
                         continue
                 #self.check_all_instances = True
@@ -160,10 +166,7 @@ class RmanSceneSync(object):
                                 # manually create an RmanUpdate
                                 # calling update_tag() on a EMPTY doesn't seem to trigger
                                 # a updated_geometry update
-                                rman_update = RmanUpdate()
-                                rman_update.is_updated_geometry = True
-                                rman_update.is_updated_transform = False
-                                self.rman_updates[o.original] = rman_update 
+                                self.create_rman_update(o.original, update_geometry=True)
                 elif isinstance(id, bpy.types.Material):
                     mat = id.original               
                     rman_sg_material = self.rman_scene.rman_materials.get(mat, None)
@@ -240,10 +243,7 @@ class RmanSceneSync(object):
                     child = None
                     if is_mesh_light:       
                         if light_ob.original not in self.rman_updates:
-                            rman_update = RmanUpdate()
-                            rman_update.is_updated_geometry = True
-                            rman_update.is_updated_transform = True
-                            self.rman_updates[light_ob.original] = rman_update 
+                            self.create_rman_update(o.original, update_geometry=True, update_transform=True)
                     else:
                         proto_key = object_utils.prototype_key(light_ob)
                         rman_sg_light = self.rman_scene.get_rman_prototype(proto_key)
@@ -272,16 +272,10 @@ class RmanSceneSync(object):
         rman_sg_lightfilter = self.rman_scene.get_rman_prototype(proto_key)
         if not rman_sg_lightfilter:
             # Light filter needs to be added
-            rman_update = RmanUpdate()
             if isinstance(ob_update, bpy.types.DepsgraphUpdate):
-                rman_update.is_updated_geometry = ob_update.is_updated_geometry
-                rman_update.is_updated_shading = ob_update.is_updated_shading
-                rman_update.is_updated_transform = ob_update.is_updated_transform
+                self.create_rman_update(ob.original, update_shading=ob_update.is_updated_shading, update_geometry=ob_update.is_updated_geometry, update_transform=ob_update.is_updated_transform)
             else:
-                rman_update.is_updated_geometry = True
-                rman_update.is_updated_shading = True
-                rman_update.is_updated_transform = True
-            self.rman_updates[ob.original] = rman_update               
+                self.create_rman_update(ob.original, update_shading=True, update_geometry=True, update_transform=True)            
             return
         if force_update or ob_update.is_updated_transform or ob_update.is_updated_shading:
             rfb_log().debug("\tLight Filter: %s Transform Updated" % ob.name)
@@ -301,10 +295,7 @@ class RmanSceneSync(object):
                             mat = object_utils.get_active_material(light_ob)
                             self.material_updated(mat)
                         elif light_ob.original not in self.rman_updates:
-                            rman_update = RmanUpdate()
-                            rman_update.is_updated_geometry = True
-                            rman_update.is_updated_transform = True
-                            self.rman_updates[light_ob.original] = rman_update   
+                            self.create_rman_update(light_ob.original, update_geometry=True, update_transform=True)
                     except ReferenceError:
                         remove_items.append(light_ob)
                         continue                              
@@ -356,10 +347,7 @@ class RmanSceneSync(object):
         if inst_ob:
             if inst_ob.original not in self.rman_updates:
                 rfb_log().debug("\tParticle Instancer Updated. Update Object: %s" % inst_ob.original.name)
-                rman_update = RmanUpdate()                
-                rman_update.is_updated_shading = ob_update.is_updated_shading
-                rman_update.is_updated_transform = ob_update.is_updated_transform
-                self.rman_updates[inst_ob.original] = rman_update         
+                self.create_rman_update(inst_ob.original, update_shading=ob_update.is_updated_shading, update_transform=ob_update.is_updated_transform)    
         elif collection:
             for col_obj in collection.all_objects:
                 if not col_obj.original.data:
@@ -367,10 +355,7 @@ class RmanSceneSync(object):
                 if col_obj.original in self.rman_updates:
                     continue
                 rfb_log().debug("\tParticle Instancer Updated. Update Object: %s" % col_obj.original.name)
-                rman_update = RmanUpdate()
-                rman_update.is_updated_shading = ob_update.is_updated_shading
-                rman_update.is_updated_transform = ob_update.is_updated_transform
-                self.rman_updates[col_obj.original] = rman_update                      
+                self.create_rman_update(col_obj.original, update_shading=ob_update.is_updated_shading, update_transform=ob_update.is_updated_transform)    
 
     def update_particle_emitter(self, ob, psys, delete=False):
         psys_translator = self.rman_scene.rman_translators['PARTICLES']
@@ -399,16 +384,10 @@ class RmanSceneSync(object):
                         continue
                     if col_obj.original in self.rman_updates:
                         continue
-                    rman_update = RmanUpdate()
                     if isinstance(ob_update, bpy.types.DepsgraphUpdate):
-                        rman_update.is_updated_geometry = ob_update.is_updated_geometry
-                        rman_update.is_updated_shading = ob_update.is_updated_shading
-                        rman_update.is_updated_transform = ob_update.is_updated_transform
-                    else:
-                        rman_update.is_updated_geometry = True
-                        rman_update.is_updated_shading = True
-                        rman_update.is_updated_transform = True                        
-                    self.rman_updates[col_obj.original] = rman_update
+                        self.create_rman_update(col_obj.original, update_shading=ob_update.is_updated_shading, update_geometry=ob_update.is_updated_geometry, update_transform=ob_update.is_updated_transform)
+                    else:          
+                        self.create_rman_update(col_obj.original, update_shading=True, update_geometry=True, update_transform=True)         
         else:
             rfb_log().debug("\tRegular empty")
             proto_key = object_utils.prototype_key(ob)
@@ -450,10 +429,7 @@ class RmanSceneSync(object):
             if o.type in ('CAMERA'):
                 continue
             if o.original not in self.rman_updates:
-                rman_update = RmanUpdate()
-                rman_update.is_updated_shading = True
-                rman_update.is_updated_transform = True
-                self.rman_updates[o.original] = rman_update        
+                self.create_rman_update(o.original, update_shading=True, update_transform=True)
 
     def check_empty_instancer(self, dps_update):
         ob = dps_update.id.evaluated_get(self.rman_scene.depsgraph)
@@ -476,12 +452,8 @@ class RmanSceneSync(object):
             if o.type in ('CAMERA'):
                 continue
             if o.original not in self.rman_updates:
-                rfb_log().debug("\t   %s needs updating." % o.original.name)                
-                child_rman_update = RmanUpdate()
-                child_rman_update.is_updated_geometry = dps_update.is_updated_geometry
-                child_rman_update.is_updated_shading = dps_update.is_updated_shading
-                child_rman_update.is_updated_transform = dps_update.is_updated_transform
-                self.rman_updates[o.original] = child_rman_update                          
+                rfb_log().debug("\t   %s needs updating." % o.original.name)    
+                self.create_rman_update(o.original, update_shading=dps_update.is_updated_shading, update_geometry=dps_update.is_updated_geometry, update_transform=dps_update.is_updated_transform)
 
     def update_portals(self, ob):
         for portal in scene_utils.get_all_portals(ob):
@@ -498,10 +470,7 @@ class RmanSceneSync(object):
             if rman_type == 'LIGHTFILTER':
                 self.light_filter_updated(o, force_update=True)
             elif o.original not in self.rman_updates:
-                rman_update = RmanUpdate()
-                rman_update.is_updated_geometry = True
-                rman_update.is_updated_shading = True
-                self.rman_updates[o.original] = rman_update 
+                self.create_rman_update(o.original, update_shading=True, update_geometry=True)
 
     def check_focus_object(self, ob):
         for camera in bpy.data.cameras:
@@ -533,10 +502,8 @@ class RmanSceneSync(object):
                 rfb_log().debug("\t    is_updated_geometry: %s" % str(dps_update.is_updated_geometry))
                 rfb_log().debug("\t    is_updated_shading: %s" % str(dps_update.is_updated_shading))
                 rfb_log().debug("\t    is_updated_transform: %s" % str(dps_update.is_updated_transform))                          
-                rman_update = RmanUpdate()
-                rman_update.is_updated_geometry = dps_update.is_updated_geometry
-                rman_update.is_updated_shading = dps_update.is_updated_shading
-                rman_update.is_updated_transform = dps_update.is_updated_transform
+                rman_update = self.create_rman_update(dps_update.id.original, update_shading=dps_update.is_updated_shading, update_transform=dps_update.is_updated_transform, update_geometry=dps_update.is_updated_geometry)
+
                 for m in dps_update.id.original.modifiers:
                     # check if there are any geometrynode trees that were updated
                     # in the object's modifiers list
@@ -547,7 +514,6 @@ class RmanSceneSync(object):
                         break
                 if not rman_update.is_updated_geometry:
                     rman_update.do_clear_instances = False
-                self.rman_updates[dps_update.id.original] = rman_update
 
             for psys in ob_eval.particle_systems:
                 if object_utils.is_particle_instancer(psys):
@@ -580,10 +546,7 @@ class RmanSceneSync(object):
                     self.update_particle_emitter(ob, psys)
 
                 if o.original not in self.rman_updates:
-                    rman_update = RmanUpdate()
-                    rman_update.is_updated_shading = dps_update.is_updated_shading
-                    rman_update.is_updated_transform = dps_update.is_updated_transform   
-                    self.rman_updates[o.original] = rman_update    
+                    self.create_rman_update(o.original, update_shading=dps_update.is_updated_shading, update_transform=dps_update.is_updated_transform)
 
     def update_shader_nodetree(self, id):
         users = self.rman_scene.context.blend_data.user_map(subset={id})
@@ -606,8 +569,7 @@ class RmanSceneSync(object):
                 if isinstance(o, bpy.types.Light):
                     self.check_light_datablock(o)
                 elif isinstance(o, bpy.types.Material):
-                    rman_update = RmanUpdate()
-                    self.rman_updates[o.original] = rman_update                
+                    self.create_rman_update(o.original)
 
 
     def check_shader_nodetree(self, dps_update):
@@ -661,8 +623,7 @@ class RmanSceneSync(object):
                     rfb_log().debug("Material updated: %s" % dps_update.id.name)
                     ob = dps_update.id
                     if ob.original not in self.rman_updates:
-                        rman_update = RmanUpdate()
-                        self.rman_updates[ob.original] = rman_update
+                        self.create_rman_update(dps_update.id.original)
 
                 elif isinstance(dps_update.id, bpy.types.ShaderNodeTree):
                     self.check_shader_nodetree(dps_update)
@@ -732,7 +693,7 @@ class RmanSceneSync(object):
                     self.rman_scene.export_integrator()
                     self.rman_scene.export_samplefilters()
                     self.rman_scene.export_displayfilters()
-                    self.rman_scene.export_viewport_stats()
+                    self.rman_scene.export_stats()
 
             elif isinstance(dps_update.id, bpy.types.Camera):
                 rfb_log().debug("Camera updated: %s" % dps_update.id.name)
@@ -872,7 +833,8 @@ class RmanSceneSync(object):
                         rman_update = self.create_rman_update(ob_key, 
                                                               update_geometry=update_geometry, 
                                                               update_shading=True, 
-                                                              update_transform=True)
+                                                              update_transform=True,
+                                                              clear_instances=False)
                     elif is_instance and instance.parent.original in self.rman_updates:
                         # check if the parent was the thing that got updated
 
@@ -937,7 +899,7 @@ class RmanSceneSync(object):
 
                     is_new_object = True
                     if rman_update is None:
-                        rman_update = self.create_rman_update(ob_key, update_geometry=False, update_shading=True, update_transform=True)
+                        rman_update = self.create_rman_update(ob_key, update_geometry=False, update_shading=True, update_transform=True, clear_instances=False)
                     # set update_geometry to False
                     # since we've already exported the datablock                        
                     rman_update.is_updated_geometry = False
@@ -1016,7 +978,15 @@ class RmanSceneSync(object):
                             elif psys:
                                 self.rman_scene.attach_particle_material(psys, instance_parent, ob_eval, rman_sg_group)
                             elif ob_eval.renderman.rman_material_override:
-                                self.rman_scene.attach_material(ob_eval, rman_sg_group)                            
+                                self.rman_scene.attach_material(ob_eval, rman_sg_group)    
+
+                    # check for changes in particle systems
+                    if rman_sg_node.rman_sg_particle_group_node and rman_sg_group.rman_sg_particle_group_node is None and (len(ob_eval.particle_systems) > 0) and instance.show_particles:
+                        rman_sg_group.sg_node.AddChild(rman_sg_node.rman_sg_particle_group_node.sg_node)
+                        rman_sg_group.rman_sg_particle_group_node = rman_sg_node.rman_sg_particle_group_node
+                    elif rman_sg_group.rman_sg_particle_group_node and (len(ob_eval.particle_systems) == 0):
+                        rman_sg_group.sg_node.RemoveChild(rman_sg_group.rman_sg_particle_group_node.sg_node)
+                        rman_sg_group.rman_sg_particle_group_node = None
                 else:
                     # Didn't get an rman_sg_group. Do a full instance export.
                     self.rman_scene.export_instance(ob_eval, instance, rman_sg_node, rman_type, instance_parent, psys)
@@ -1113,7 +1083,7 @@ class RmanSceneSync(object):
             self.rman_scene.bl_scene = context.scene
         with self.rman_scene.rman.SGManager.ScopedEdit(self.rman_scene.sg_scene):
             self.rman_scene.export_integrator() 
-            self.rman_scene.export_viewport_stats()
+            self.rman_scene.export_stats()
 
     def update_samplefilters(self, context):
         if not self.rman_render.rman_context.is_interactive_running():
@@ -1138,7 +1108,7 @@ class RmanSceneSync(object):
         with self.rman_scene.rman.SGManager.ScopedEdit(self.rman_scene.sg_scene):
             integrator_sg = self.rman_scene.rman.SGManager.RixSGShader("Integrator", integrator, "integrator")       
             self.rman_scene.sg_scene.SetIntegrator(integrator_sg)     
-            self.rman_scene.export_viewport_stats(integrator=integrator)  
+            self.rman_scene.export_stats(integrator=integrator)  
 
     def update_viewport_res_mult(self, context):
         if not self.rman_render.rman_context.is_interactive_running():
@@ -1154,7 +1124,7 @@ class RmanSceneSync(object):
         with self.rman_scene.rman.SGManager.ScopedEdit(self.rman_scene.sg_scene):
             translator.update_viewport_resolution(rman_sg_camera)
             translator.update_transform(None, rman_sg_camera)
-            self.rman_scene.export_viewport_stats()                  
+            self.rman_scene.export_stats()                  
 
     def update_global_options(self, prop_name, context):
         if not self.rman_render.rman_context.is_interactive_running():
@@ -1168,7 +1138,7 @@ class RmanSceneSync(object):
             rfb_log().debug("Update RiOption: %s" % prop_name)
             property_utils.set_rioption_bl_prop(options, prop_name, meta, rm)
             self.rman_scene.sg_scene.SetOptions(options)
-        self.rman_scene.export_viewport_stats()            
+        self.rman_scene.export_stats()            
 
 
     def update_root_node_func(self, prop_name, context):
@@ -1205,11 +1175,7 @@ class RmanSceneSync(object):
             ob = bl_object
         else:
             ob = context.object
-        rman_update = RmanUpdate()
-        rman_update.do_clear_instances = False
-        rman_update.is_updated_attributes = True
-        rman_update.updated_prop_name = prop_name
-        self.rman_updates[ob.original] = rman_update
+        rman_update = self.create_rman_update(ob.original, update_attributes=True, prop_name=prop_name, clear_instances=False)
         rfb_log().debug("Updated RiAttribute: %s (%s)" % (rman_update.updated_prop_name, ob.name))
 
     def update_sg_node_primvar(self, prop_name, context, bl_object=None):
@@ -1220,11 +1186,7 @@ class RmanSceneSync(object):
             ob = bl_object
         else:
             ob = context.object
-        rman_update = RmanUpdate()
-        rman_update.do_clear_instances = False
-        rman_update.is_updated_geometry = True
-        rman_update.updated_prop_name = prop_name
-        self.rman_updates[ob.original] = rman_update
+        rman_update = self.create_rman_update(ob.original, update_geometry=True, prop_name=prop_name, clear_instances=False)
         rfb_log().debug("Updated primvar: %s" % rman_update.updated_prop_name)        
 
     def update_material(self, mat):
