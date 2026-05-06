@@ -57,37 +57,6 @@ def find_blimage_nodes(nt):
 def is_renderman_nodetree(material):
     return find_node(material, 'RendermanOutputNode')
 
-def find_rman_output_node(nt):
-    nodetype = 'RendermanOutputNode'
-    ntree = None
-            
-    for mat in bpy.data.materials:
-        if mat.node_tree is None:
-            continue
-        if mat.node_tree == nt:
-            ntree = mat.node_tree
-            break
-
-        for node in mat.node_tree.nodes:
-            # check if the node belongs to a group node
-            node_tree = getattr(node, 'node_tree', None)
-            if node_tree is None:
-                continue            
-            if node_tree == nt:
-                ntree = mat.node_tree    
-
-    if ntree is None:
-        return None
-
-    for node in ntree.nodes:
-        if getattr(node, "bl_idname", None) == nodetype:
-            if getattr(node, "is_active_output", True):
-                return node
-            if not active_output_node:
-                active_output_node = node
-    return active_output_node    
-
-
 def is_mesh_light(ob):
     '''Checks to see if ob is a RenderMan mesh light
 
@@ -375,13 +344,6 @@ def do_convert_socket(from_socket, to_socket):
         return False
     return (is_socket_float_type(from_socket) and is_socket_float3_type(to_socket)) or \
         (is_socket_float3_type(from_socket) and is_socket_float_type(to_socket))
-
-def find_node_input(node, name):
-    for input in node.inputs:
-        if input.name == name:
-            return input
-
-    return None
 
 def find_solo_node(nt):
     '''
