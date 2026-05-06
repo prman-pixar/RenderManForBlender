@@ -219,6 +219,7 @@ class RmanEnvConfig(object):
             if platform.system() == "Linux":
                 sys.path.append(os.path.join(os.environ['HOME'], '.local', 'lib', python_vers, 'site-packages'))
             elif platform.system() == "Darwin":
+                sys.path.append(os.path.join(os.environ['HOME'], '.local', 'lib', python_vers, 'site-packages'))
                 sys.path.append(os.path.join(os.environ['HOME'], 'Library', 'Python', '%s' % rman_constants.BLENDER_PYTHON_VERSION, 'lib', 'site-packages'))
             elif platform.system() == 'Windows':
                 sys.path.append(os.path.join(os.environ['APPDATA'], 'Python', 'Python%s%s' % (rman_constants.BLENDER_PYTHON_VERSION_MAJOR, rman_constants.BLENDER_PYTHON_VERSION_MINOR), 'site-packages'))
