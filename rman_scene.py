@@ -129,9 +129,9 @@ class RmanScene(object):
         self.viewport_render_res_mult = 1.0
         self.num_object_instances = 0
         self.num_objects_in_viewlayer = 0
-        self.objects_in_viewlayer = list()
-        self.all_lightfilters = list()
-        self.all_lights = list()
+        self.objects_in_viewlayer = set()
+        self.all_lightfilters = set()
+        self.all_lights = set()
 
         self.ipr_render_into = 'blender'
 
@@ -348,9 +348,9 @@ class RmanScene(object):
 
         self.rman_render.stats_mgr.set_export_stats("Finished Export", 1.0)
         self.num_object_instances = len(self.depsgraph.object_instances)
-        visible_objects = getattr(self.context, 'visible_objects', list())
+        visible_objects = getattr(self.context, 'visible_objects', set())
         self.num_objects_in_viewlayer = len(visible_objects)
-        self.objects_in_viewlayer = [o for o in visible_objects]
+        self.objects_in_viewlayer = set(visible_objects)
 
         self.export_stats()
 
@@ -459,20 +459,19 @@ class RmanScene(object):
         attrs = rixattrs
         if rixattrs is None:
             attrs = root_sg.GetAttributes()    
-        all_lightfilters = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)]            
+        all_lightfilters = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)}
         if not rm.use_blender_light_link:
 
             if rm.invert_light_linking:
-                all_lights = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)]
+                all_lights = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)}
                 for ll in rm.light_links:
                     light_ob = ll.light_ob
                     light_nm = string_utils.sanitize_node_name(light_ob.name)
                     light_props = shadergraph_utils.get_rman_light_properties_group(light_ob)
                     if light_props.renderman_light_role == 'RMAN_LIGHT':
-                        if light_nm in all_lights:
-                            all_lights.remove(light_nm)
-                    elif light_nm in all_lightfilters:
-                        all_lightfilters.remove(light_nm)
+                        all_lights.discard(light_nm)
+                    else:
+                        all_lightfilters.discard(light_nm)
 
                 if all_lights:
                     attrs.SetString(self.rman.Tokens.Rix.k_lighting_subset, ' '. join(all_lights) )
@@ -663,8 +662,8 @@ class RmanScene(object):
         if self.use_blender_light_link:  
             self.all_lights = scene_utils.get_all_lights(self.bl_scene, include_light_filters=True)
         else:
-            self.all_lightfilters = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)]
-            self.all_lights = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)]
+            self.all_lightfilters = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)}
+            self.all_lights = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)}
             
         
         total = len(self.depsgraph.object_instances)
@@ -894,7 +893,7 @@ class RmanScene(object):
                     rman_group_translator.update_transform_sample( ob_inst, rman_sg_group, idx, time_samp)
 
                 # deformation blur
-                sampled = deform_sampled.get(rman_sg_node, list())
+                sampled = deform_sampled.get(rman_sg_node, set())
                 if rman_sg_node.is_deforming and seg in rman_sg_node.deform_motion_steps and seg not in sampled:
                     rman_type = rman_sg_node.rman_type
                     if rman_type in ['MESH', 'FLUID', 'CURVES']:
@@ -902,7 +901,7 @@ class RmanScene(object):
                         if translator :
                             deform_idx = _motion_step_index(rman_sg_node.deform_motion_steps, seg)
                             translator.export_deform_sample(rman_sg_node, ob, deform_idx)
-                            sampled.append(seg)
+                            sampled.add(seg)
                             deform_sampled[rman_sg_node] = sampled
 
         self.rman_render.bl_engine.frame_set(origframe, subframe=0)

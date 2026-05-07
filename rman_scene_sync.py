@@ -126,7 +126,7 @@ class RmanSceneSync(object):
                 rfb_log().debug("\tNumber of visible objects changed: %d -> %d" % (self.rman_scene.num_objects_in_viewlayer, len(visible_objects)))
                 # The number of visible objects has changed.
                 # Figure out the difference using sets
-                set1 = set(self.rman_scene.objects_in_viewlayer)
+                set1 = self.rman_scene.objects_in_viewlayer
                 set2 =  set(visible_objects)
                 set_diff1 = set1.difference(set2)
                 set_diff2 = set2.difference(set1)
@@ -180,7 +180,7 @@ class RmanSceneSync(object):
                 self.rman_scene.sg_scene.SetOptions(options)        
 
     def _mesh_light_update(self, mat):
-        object_list = list()
+        object_list = set()
         with self.rman_scene.rman.SGManager.ScopedEdit(self.rman_scene.sg_scene):
             for ob_inst in self.rman_scene.depsgraph.object_instances:                
                 ob = ob_inst.object.evaluated_get(self.rman_scene.depsgraph)
@@ -198,8 +198,7 @@ class RmanSceneSync(object):
 
                     if found:
                         del self.rman_scene.rman_prototypes[proto_key]
-                        if ob not in object_list:
-                            object_list.append(ob)
+                        object_list.add(ob)
 
         for ob in object_list:
             ob.update_tag()
@@ -759,8 +758,8 @@ class RmanSceneSync(object):
 
     def add_to_need_cleaning(self, instance, rman_sg_node):
         group_db_name = object_utils.get_group_db_name(instance)
-        lst = self.need_cleaning.get(rman_sg_node, list())
-        lst.append(group_db_name)
+        lst = self.need_cleaning.get(rman_sg_node, set())
+        lst.add(group_db_name)
         self.need_cleaning[rman_sg_node] = lst       
 
     def check_ob_to_meshlight(self, ob_eval, instance, rman_sg_node, rman_sg_group, rman_type, instance_parent, psys, is_empty_instancer):
@@ -1025,7 +1024,7 @@ class RmanSceneSync(object):
                 # finally, check what instances need to be deleted
                 for rman_sg_node, lst in self.need_cleaning.items():
                     # get the difference in the keys; what's left is what needs to be deleted
-                    to_delete = set(rman_sg_node.instances.keys()) - set(lst)
+                    to_delete = set(rman_sg_node.instances.keys()) - lst
                     for k in to_delete:
                         if k in rman_sg_node.instances:
                             g = rman_sg_node.instances.pop(k)

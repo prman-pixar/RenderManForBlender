@@ -275,20 +275,20 @@ class RmanTranslator(object):
                         nm = string_utils.sanitize_node_name(light_ob.name)
                         if found:
                             lighting_subset.append(nm)
-                        all_lights.remove(nm)
+                        all_lights.discard(nm)
 
                     elif light_props.renderman_light_role == 'RMAN_LIGHTFILTER':      
                         nm = string_utils.sanitize_node_name(light_ob.name)                  
                         if found:                        
                             lightfilter_subset.append(nm)
-                        all_lightfilters.remove(nm)
+                        all_lightfilters.discard(nm)
 
                 if lighting_subset:
-                    lighting_subset = lighting_subset + all_lights # include all other lights that are not linked
+                    lighting_subset.extend(all_lights) # include all other lights that are not linked
                     attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_lighting_subset, ','. join(lighting_subset) )
 
                 if lightfilter_subset:
-                    lightfilter_subset = lightfilter_subset + all_lightfilters
+                    lightfilter_subset.extend(all_lightfilters)
                     attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_lightfilter_subset, ',' . join(lightfilter_subset))
 
         attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_grouping_membership, obj_groups_str)
