@@ -726,7 +726,7 @@ class RmanRender(object):
         self.viewport_res_x = -1
         self.viewport_res_y = -1
         self.viewport_buckets = list()
-        self._draw_viewport_buckets = False
+        
         self.stats_mgr = RfBStatsManager(self)
         self.deleting_bl_engine = threading.Lock()
         self.stop_render_mtx = threading.Lock()
@@ -739,6 +739,11 @@ class RmanRender(object):
         self.bl_rr_helper = None
 
         self.bufer_is_zero = False
+        self.rman_viewport_draw_bucket = False
+        self.rman_viewport_draw_progress = False
+        self.bucket_color = []
+        self.progress_color = []
+        self.gpu_shader = None
 
         # hold onto this or python will unload it
         self.preloaded_dsos = list()
@@ -888,12 +893,10 @@ class RmanRender(object):
         return (self.rman_context.is_interactive_running() and self.rman_scene.ipr_render_into == 'it')
 
     def do_draw_buckets(self):
-        if self.use_qn:
-            return False
-        return get_pref('rman_viewport_draw_bucket', default=True) and self.rman_context.is_refining()
+        return self.rman_viewport_draw_bucket and self.rman_context.is_refining()
 
     def do_draw_progressbar(self):
-        return get_pref('rman_viewport_draw_progress') and self.stats_mgr.is_connected() and self.stats_mgr._progress < 100    
+        return self.rman_viewport_draw_progress and self.stats_mgr.is_connected() and self.stats_mgr._progress < 100    
 
     def start_export_stats_thread(self): 
         # start an export stats thread
@@ -923,6 +926,8 @@ class RmanRender(object):
         self.use_qn = False 
         self.bufer_is_zero = False
         self.bl_rr_helper = None
+        self.rman_viewport_draw_bucket = False
+        self.rman_viewport_draw_progress = False
 
     def create_scene(self, config, render_config):
         self.sg_scene = self.sgmngr.CreateScene(config, render_config, self.stats_mgr.rman_stats_session)
@@ -1434,7 +1439,6 @@ class RmanRender(object):
                 ec.RegisterCallback("Render", live_render_cb, self)
                 self.rman_callbacks["Render"] = live_render_cb                    
                 self.viewport_buckets.clear()
-                self._draw_viewport_buckets = True
             else:
                 rman.Dspy.EnableDspyServer()
         except:
@@ -1553,6 +1557,16 @@ class RmanRender(object):
             self.configure_disgust()
             self.sg_scene.Render(render_cmd)
             self.start_stats_thread()
+
+            self.rman_viewport_draw_bucket = get_pref('rman_viewport_draw_bucket', default=True) and not self.use_qn
+            self.rman_viewport_draw_progress = get_pref('rman_viewport_draw_progress')
+            self.bucket_color = get_pref('rman_viewport_bucket_color', default=RMAN_RENDERMAN_BLUE)
+            self.progress_color = get_pref('rman_viewport_progress_color', default=RMAN_RENDERMAN_BLUE) 
+            if BLENDER_41:
+                uniform_color = 'UNIFORM_COLOR'
+            else:
+                uniform_color = '2D_UNIFORM_COLOR'            
+            self.gpu_shader = gpu.shader.from_builtin(uniform_color)
 
             rfb_log().info("RenderMan Viewport Render Started.")  
 
@@ -1755,8 +1769,7 @@ class RmanRender(object):
         self.sg_scene = None
         #self.stats_mgr.reset()
         self.rman_scene.reset()
-        self.viewport_buckets.clear()
-        self._draw_viewport_buckets = False                
+        self.viewport_buckets.clear()              
         __update_areas__()
         self.stop_render_mtx.release()
         if is_main_thread:
@@ -1816,7 +1829,7 @@ class RmanRender(object):
         if buffer is None:
             rfb_log().debug("Buffer is None")
             return
-        self.bufer_is_zero = numpy.all(buffer == 0.0)
+        self.bufer_is_zero = not buffer.any()
         if self.bufer_is_zero:
             rfb_log().debug("Buffer is all zero")
             return
@@ -1826,12 +1839,7 @@ class RmanRender(object):
         texture = gpu.types.GPUTexture((width, height), format='RGBA32F', data=pixels)
         draw_texture_2d(texture, (0, 0), self.viewport_res_x, self.viewport_res_y)          
 
-        if BLENDER_41:
-            uniform_color = 'UNIFORM_COLOR'
-        else:
-            uniform_color = '2D_UNIFORM_COLOR'
-
-        if self.do_draw_buckets():
+        if not self.is_xpu and self.do_draw_buckets():
             # draw bucket indicator
             image_num = 0
             arXMin = ctypes.c_int(0)
@@ -1872,26 +1880,21 @@ class RmanRender(object):
                     self.viewport_buckets.pop()
                 self.viewport_buckets.insert(0,[vertices, indices])
                 
-            bucket_color = get_pref('rman_viewport_bucket_color', default=RMAN_RENDERMAN_BLUE)
-
-            # draw from newest to oldest
-            shader = gpu.shader.from_builtin(uniform_color)            
-            shader.bind()
-            shader.uniform_float("color", bucket_color)                   
+            # draw from newest to oldest         
+            self.gpu_shader.bind()
+            self.gpu_shader.uniform_float("color", self.bucket_color)                   
             for v, i in (self.viewport_buckets):        
-                batch = batch_for_shader(shader, 'LINES', {"pos": v}, indices=i)                 
-                batch.draw(shader)   
+                batch = batch_for_shader(self.gpu_shader, 'LINES', {"pos": v}, indices=i)                 
+                batch.draw(self.gpu_shader)   
 
         # draw progress bar at the bottom of the viewport
         if self.do_draw_progressbar():
             progress = self.stats_mgr._progress / 100.0 
-            shader = gpu.shader.from_builtin(uniform_color)
-            shader.bind()                
-            progress_color = get_pref('rman_viewport_progress_color', default=RMAN_RENDERMAN_BLUE) 
-            shader.uniform_float("color", progress_color)                       
+            self.gpu_shader.bind()                
+            self.gpu_shader.uniform_float("color", self.progress_color)                       
             vtx = [(0, 1), (width * progress, 1)]
-            batch = batch_for_shader(shader, 'LINES', {"pos": vtx})
-            batch.draw(shader)   
+            batch = batch_for_shader(self.gpu_shader, 'LINES', {"pos": vtx})
+            batch.draw(self.gpu_shader)   
 
     def get_numchannels(self, image_num):
         dspy_plugin = self.get_blender_dspy_plugin()
@@ -2015,41 +2018,17 @@ class RmanRender(object):
                 if (dspy_num_channels == 4):
                     return buffer
                 elif dspy_num_channels > 4:
-                    buffer.shape = (height * width, dspy_num_channels)
-                    buffer = numpy.take(buffer, range(num_channels), axis=1)
-                    buffer.shape = (-1)
-                    return buffer             
+                    buffer.reshape(height * width, dspy_num_channels)[:, :num_channels].ravel()       
                 else:
                     buffer.shape = (height * width, dspy_num_channels)
                     if num_channels > dspy_num_channels:
-                        pixels = numpy.ones(width*height*(num_channels-dspy_num_channels), dtype=numpy.float32)
-                        pixels = numpy.concatenate((buffer, pixels), axis=1)
+                        padding = numpy.ones((height * width, num_channels - dspy_num_channels), dtype=numpy.float32)                                                            
+                        pixels = numpy.concatenate((buffer, padding), axis=1)
                     elif dspy_num_channels > num_channels:
-                        pixels = numpy.take(buffer, range(num_channels), axis=1)
+                        pixels = buffer[:,:num_channels]
                     else:
                         pixels = buffer
-                    pixels.shape = (-1)
-                    return pixels
-
-                    '''
-                    p_pos = 0
-                    pixels = numpy.ones(width*height*4, dtype=numpy.float32)
-                    for y in range(0, height):
-                        i = (width * y * num_channels)
-                        
-                        for x in range(0, width):
-                            j = i + (num_channels * x)
-                            if num_channels == 3:
-                                pixels[p_pos:p_pos+3] = buffer[j:j+3]
-                            elif num_channels == 2:
-                                pixels[p_pos:p_pos+2] = buffer[j:j+2]
-                            elif num_channels == 1:
-                                pixels[p_pos] = buffer[j]
-                                pixels[p_pos+1] = buffer[j]
-                                pixels[p_pos+2] = buffer[j]
-                            p_pos += 4                                
-                    return pixels
-                    '''
+                    return pixels.ravel()
             else:
                 if render and render.use_border and not render.use_crop_to_border:
                     if render_border:
@@ -2068,7 +2047,7 @@ class RmanRender(object):
                 else:
                     buffer.shape = (-1, dspy_num_channels)
                     if dspy_num_channels != num_channels:
-                        buffer = numpy.take(buffer, range(num_channels), axis=1)
+                        buffer = buffer[:,:num_channels]
                     return buffer                  
         except Exception as e:
             rfb_log().debug("Could not get buffer: %s" % str(e))
