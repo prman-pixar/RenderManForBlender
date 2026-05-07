@@ -15,14 +15,11 @@ import bmesh
 import numpy as np
 
 def _get_mats_faces_(nverts, material_ids):
-
-    mats = {}
-    for face_id, num_verts in enumerate(nverts):
-        mat_id = material_ids[face_id]
-        if mat_id not in mats:
-            mats[mat_id] = []
-        mats[mat_id].append(face_id)
-    return mats
+    mats = {}                                                                                                                                                    
+    unique_ids = np.unique(material_ids)                                                                                                                         
+    for mat_id in unique_ids:      
+        mats[int(mat_id)] = np.where(material_ids == mat_id)[0].astype(np.int32)                                                                                                  
+    return mats    
 
 def _is_multi_material_(ob, mesh):
     if len(ob.data.materials) < 2 or len(mesh.polygons) == 0:
@@ -32,14 +29,13 @@ def _is_multi_material_(ob, mesh):
     # index of the first polygon
     # all the faces could be set to a different material
     first_mat = 0 #mesh.polygons[0].material_index
-    has_geo_nodes = len([m for m in ob.original.modifiers if m.type == 'NODES']) > 0
+    has_geo_nodes = any(m.type == 'NODES' for m in ob.original.modifiers)
     if has_geo_nodes:
         # if this object has geometry nodes, the material used is the last one
         first_mat = len(ob.material_slots)-1
-    for p in mesh.polygons:
-        if p.material_index != first_mat:
-            return True
-    return False
+    material_ids = np.zeros(len(mesh.polygons), dtype=np.int32)                                                                                                  
+    mesh.polygons.foreach_get("material_index", material_ids)                                                                                                    
+    return not np.all(material_ids == first_mat)
 
 # requires facevertex interpolation
 def _get_mesh_uv_(mesh, name="", ob=None):
@@ -98,8 +94,7 @@ def _get_mesh_vcol_(mesh, name="", ob=None):
     fastvcols = np.zeros(vcol_count * 4)
     vcol_layer.data.foreach_get("color", fastvcols) 
 
-    delete_alpha = np.arange(3, fastvcols.size, 4)
-    cols = np.delete(fastvcols, delete_alpha)
+    cols = np.ascontiguousarray(fastvcols.reshape(-1, 4)[:, :3].flatten())
 
     return cols    
 
@@ -116,27 +111,24 @@ def _get_mesh_vattr_(mesh, name=""):
     vcol_count = len(vattr_layer.data)
     fastvattrs = np.zeros(vcol_count * 4)
     vattr_layer.data.foreach_get("color", fastvattrs)
- 
-    delete_alpha = np.arange(3, fastvattrs.size, 4)
-    attrs = np.delete(fastvattrs, delete_alpha)       
+    
+    attrs = np.ascontiguousarray(fastvattrs.reshape(-1, 4)[:, :3].flatten()) 
     
     return attrs 
 
 def _get_mesh_vgroup_(ob, mesh, name=""):
-    vgroup = ob.vertex_groups[name] if name != "" else ob.vertex_groups.active
-    weights = []
-
-    if vgroup is None:
-        return None
-
-    for v in mesh.vertices:
-        if len(v.groups) == 0:
-            weights.append(0.0)
-        else:
-            weights.extend([g.weight if g.group == vgroup.index else 0.0 for g in v.groups
-                            ])
-
-    return weights
+    vgroup = ob.vertex_groups[name] if name != "" else ob.vertex_groups.active                                                                                   
+    if vgroup is None:                                                                                                                                           
+        return None                                                                                                                                              
+                                                                                                                                                                
+    num_verts = len(mesh.vertices)                                                                            
+    weights = np.zeros(num_verts, dtype=np.float32)                                                                                                              
+    for i in range(num_verts):                                                                                                                                   
+        try:                       
+            weights[i] = vgroup.weight(i)                                                                                                                        
+        except RuntimeError:                                                                                  
+            pass                                                                                                                                                 
+    return weights    
 
 def _get_material_ids(ob, geo):        
     fast_material_ids = np.zeros(len(geo.polygons), dtype=np.int32)
@@ -274,9 +266,9 @@ def _get_primvars_(ob, rman_sg_mesh, geo, rixparams):
         # vertex group
         for nm in ob.vertex_groups.keys():
             weights = _get_mesh_vgroup_(ob, geo, nm)
-            if weights and len(weights) > 0:
+            if weights is not None and len(weights) > 0:
                 detail = "facevarying" if facevarying_detail == len(weights) else "vertex"
-                rixparams.SetFloatDetail(nm, weights, detail)        
+                rixparams.SetFloatDetail(nm, weights.data, detail)        
         
     elif len(rm.prim_vars) > 0:
         # custom prim vars
@@ -308,9 +300,9 @@ def _get_primvars_(ob, rman_sg_mesh, geo, rixparams):
 
             elif p.data_source == 'VERTEX_GROUP':
                 weights = _get_mesh_vgroup_(ob, geo, p.data_name)
-                if weights and len(weights) > 0:
+                if weights is not None and len(weights) > 0:
                     detail = "facevarying" if facevarying_detail == len(weights) else "vertex"
-                    rixparams.SetFloatDetail(p.name, weights, detail)
+                    rixparams.SetFloatDetail(p.name, weights.data, detail)
             elif p.data_source == 'VERTEX_ATTR_COLOR':
                 vattr = _get_mesh_vattr_(geo, p.data_name)            
                 if vattr is not None and vattr.any():
@@ -331,9 +323,9 @@ class RmanMeshTranslator(RmanTranslator):
 
         tags = ['interpolateboundary', 'facevaryinginterpolateboundary']
         nargs = [1, 0, 0, 1, 0, 0]
-        intargs = [ int(ob.data.renderman.rman_subdivInterp),
-                int(ob.data.renderman.rman_subdivFacevaryingInterp)]
-        floatargs = []
+        intargs = np.array([int(ob.data.renderman.rman_subdivInterp),                                                                                                    
+                      int(ob.data.renderman.rman_subdivFacevaryingInterp)], dtype=np.int32)
+        floatargs = np.array([], dtype=np.float32)
         stringargs = []   
 
         # get creases
@@ -361,13 +353,13 @@ class RmanMeshTranslator(RmanTranslator):
 
             tags.extend(['crease'] * edges_subset_len)
             nargs.extend([2, 1, 0] * edges_subset_len)
-            intargs.extend(crease_edges.flatten().tolist())
-            floatargs.extend(creases.tolist())   
+            intargs = np.concatenate([intargs, crease_edges.ravel()])
+            floatargs = creases
 
         primvar.SetStringArray(self.rman_scene.rman.Tokens.Rix.k_Ri_subdivtags, tags, len(tags))
         primvar.SetIntegerArray(self.rman_scene.rman.Tokens.Rix.k_Ri_subdivtagnargs, nargs, len(nargs))
-        primvar.SetIntegerArray(self.rman_scene.rman.Tokens.Rix.k_Ri_subdivtagintargs, intargs, len(intargs))
-        primvar.SetFloatArray(self.rman_scene.rman.Tokens.Rix.k_Ri_subdivtagfloatargs, floatargs, len(floatargs))
+        primvar.SetIntegerArray(self.rman_scene.rman.Tokens.Rix.k_Ri_subdivtagintargs, intargs.data, len(intargs))
+        primvar.SetFloatArray(self.rman_scene.rman.Tokens.Rix.k_Ri_subdivtagfloatargs, floatargs.data, len(floatargs))
         primvar.SetStringArray(self.rman_scene.rman.Tokens.Rix.k_Ri_subdivtagstringtags, stringargs, len(stringargs))        
 
     def export(self, ob, db_name):
@@ -529,7 +521,7 @@ class RmanMeshTranslator(RmanTranslator):
                     sg_material = self.rman_scene.rman_materials.get(mat.original, None)
 
                 if mat_id == min_idx:
-                    primvar.SetIntegerArray(self.rman_scene.rman.Tokens.Rix.k_shade_faceset, faces, len(faces))
+                    primvar.SetIntegerArray(self.rman_scene.rman.Tokens.Rix.k_shade_faceset, faces.data, len(faces))
                     if mat:
                         scenegraph_utils.set_material(sg_node, sg_material.sg_node, sg_material, mat=mat, ob=ob)
                 else:                
@@ -542,7 +534,7 @@ class RmanMeshTranslator(RmanTranslator):
                     if rman_sg_mesh.is_deforming and len(rman_sg_mesh.deform_motion_steps) > 1:
                         super().set_primvar_times(rman_sg_mesh.deform_motion_steps, pvars)
                     pvars.Inherit(primvar)
-                    pvars.SetIntegerArray(self.rman_scene.rman.Tokens.Rix.k_shade_faceset, faces, len(faces))                    
+                    pvars.SetIntegerArray(self.rman_scene.rman.Tokens.Rix.k_shade_faceset, faces.data, len(faces))
                     sg_sub_mesh.SetPrimVars(pvars)
                     if mat:
                         scenegraph_utils.set_material(sg_sub_mesh, sg_material.sg_node, sg_material, mat=mat, ob=ob)
