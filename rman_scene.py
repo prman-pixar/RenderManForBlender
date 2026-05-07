@@ -133,6 +133,9 @@ class RmanScene(object):
         self.objects_in_viewlayer = set()
         self.all_lightfilters = set()
         self.all_lights = set()
+        self.objects_in_viewlayer = set()
+        self.all_lightfilters = set()
+        self.all_lights = set()
 
         self.ipr_render_into = 'blender'
 
@@ -470,8 +473,9 @@ class RmanScene(object):
         attrs = rixattrs
         if rixattrs is None:
             attrs = root_sg.GetAttributes()    
-        if not self.use_blender_light_link:            
-            all_lightfilters = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)]
+        all_lightfilters = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)}
+        if not rm.use_blender_light_link:
+
             if rm.invert_light_linking:
                 all_lights = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)}
                 for ll in rm.light_links:
