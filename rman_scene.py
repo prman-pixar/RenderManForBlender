@@ -933,6 +933,10 @@ class RmanScene(object):
                         continue                    
 
                 rman_type = object_utils._detect_primitive_(ob)
+                if rman_type in object_utils._RMAN_NO_INSTANCES_:
+                    continue
+
+                rman_type = object_utils._detect_primitive_(ob)
                 if rman_type in object_utils.RMAN_NO_INSTANCES:
                     continue
 
