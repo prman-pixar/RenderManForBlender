@@ -5,34 +5,6 @@ from ..rfb_utils import property_utils
 
 import numpy as np
 
-def get_bspline_curve(curve):
-    P = []
-    widths = []
-    nvertices = []
-    name = ''
-    num_curves = len(curve.splines)
-
-    for spline in curve.splines:
-
-        npoints = len(spline.points)
-        pts = np.zeros(npoints*4, dtype=np.float32)
-        width = np.zeros(npoints, dtype=np.float32)
-
-        spline.points.foreach_get('co', pts)
-        spline.points.foreach_get('radius', width)
-        width = np.where(width >= 1.0, width*0.01, 0.01)
-
-        delete_w = np.arange(3, pts.size, 4)
-        pts = np.delete(pts, delete_w)
-        P.extend(pts.tolist())
-        widths.append(width.tolist())
-        nvertices.append(npoints)
-        name = spline.id_data.name
-
-    index = np.arange(num_curves)
-    
-    return (P, num_curves, nvertices, widths, index, name)
-
 def get_curve(curve):
     P = []
     widths = []
@@ -50,15 +22,18 @@ def get_curve(curve):
         spline.points.foreach_get('radius', width)
         width = np.where(width >= 1.0, width*0.01, 0.01)
 
-        delete_w = np.arange(3, pts.size, 4)
-        pts = np.delete(pts, delete_w)
-        P.extend(pts.tolist())
+        pts = np.ascontiguousarray(pts.reshape(-1, 4)[:, :3].flatten())
+        P.append(pts)
+  
         widths.append(width)
         nvertices.append(npoints)
         name = spline.id_data.name
 
     index = np.arange(num_curves)
-    
+    P = np.concatenate(P) if P else np.array([], dtype=np.float32)
+    widths = np.concatenate(widths) if widths else None 
+    nvertices = np.array(nvertices, dtype=np.int32)
+
     return (P, num_curves, nvertices, widths, index, name)
 
 def get_bezier_curve(curve):
@@ -162,17 +137,17 @@ class RmanCurveTranslator(RmanMeshTranslator):
         property_utils.set_primvar_bl_props(primvar, rm, inherit_node=rm_scene)          
 
     def update_bspline_curve(self, ob, rman_sg_curve):
-        P, num_curves, nvertices, widths, index, name = get_bspline_curve(ob.data)
+        P, num_curves, nvertices, widths, index, name = get_curve(ob.data)
         num_pts = int(len(P)/3)
          
         curves_sg = self.rman_scene.sg_scene.CreateCurves(name)
         curves_sg.Define(self.rman_scene.rman.Tokens.Rix.k_cubic, 'nonperiodic', "b-spline", num_curves, num_pts)
         
         primvar = curves_sg.GetPrimVars()
-        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex")   
-        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nvertices, "uniform")
-        if widths:
-            primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths, "vertex")
+        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P.data, "vertex")   
+        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nvertices.data, "uniform")
+        if widths is not None:
+            primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")
         primvar.SetIntegerDetail("index", index.data, "uniform")
         #self.update_primvars(ob, primvar)           
         super().export_object_primvars(ob, primvar)
@@ -189,10 +164,10 @@ class RmanCurveTranslator(RmanMeshTranslator):
         curves_sg.Define(self.rman_scene.rman.Tokens.Rix.k_linear, 'nonperiodic', "linear", num_curves, num_pts)
         
         primvar = curves_sg.GetPrimVars()
-        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex")   
-        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nvertices, "uniform")
-        if widths:
-            primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths, "vertex")
+        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P.data, "vertex")   
+        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nvertices.data, "uniform")
+        if widths is not None:
+            primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")
         primvar.SetIntegerDetail("index", index.data, "uniform")
         curves_sg.SetPrimVars(primvar)     
 
