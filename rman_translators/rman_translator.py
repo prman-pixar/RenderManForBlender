@@ -299,13 +299,16 @@ class RmanTranslator(object):
         rm = ob.renderman
 
         # set any properties marked riattr in the config file
+        emit_default_params = self.rman_scene.emit_default_params
         for prop_name, meta in rm.riattr_meta.items():
-            ri_name = meta['riattr']
-            always_write = meta.get('always_write', False) or self.rman_scene.emit_default_params or attrs.HasParam(ri_name)
-            # even though set_rix_param in property_utils already does default checks
-            # we do it here to help save on time
-            if rm.is_property_set(prop_name) or always_write:
+            if emit_default_params:
                 property_utils.set_riattr_bl_prop(attrs, prop_name, meta, rm, check_inherit=True, remove=remove, force_write=True)
+            else:
+                ri_name = meta['riattr']                
+                # even though set_rix_param in property_utils already does default checks
+                # we do it here to help save on time
+                if rm.is_property_set(prop_name) or meta.get('always_write', False) or self.rman_scene.emit_default_params or attrs.HasParam(ri_name):
+                    property_utils.set_riattr_bl_prop(attrs, prop_name, meta, rm, check_inherit=True, remove=remove, force_write=True)
 
         if self.rman_scene.use_blender_light_link: 
             # these need to removed, if we're using
