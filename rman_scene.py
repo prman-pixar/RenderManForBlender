@@ -710,7 +710,7 @@ class RmanScene(object):
                 continue
 
             self.export_instance(ob_eval, ob_inst, rman_sg_node, rman_type, instance_parent, psys)
-            rfb_log().debug("   Exported %d/%d instances... (%s)" % (i, total, ob.name))   
+            rfb_log().debug("   Exported %d/%d instances... (%s)", i, total, ob.name)   
             self.rman_render.stats_mgr.set_export_stats("Exported (%s)" % ob.name,i/total, total) 
         return True
     
@@ -725,8 +725,7 @@ class RmanScene(object):
 
         psys_translator = self.rman_translators['PARTICLES']
         for psys in ob.particle_systems:
-            psys_db_name = '%s' % psys.name
-            rman_sg_particles = psys_translator.export(ob, psys, psys_db_name)
+            rman_sg_particles = psys_translator.export(ob, psys, psys.name)
             if not rman_sg_particles:
                 continue
 
@@ -870,14 +869,14 @@ class RmanScene(object):
                     psys = ob_inst.particle_system
                     instance_parent = ob_inst.parent
 
-                rman_type = object_utils._detect_primitive_(ob)
-                if rman_type in object_utils._RMAN_NO_INSTANCES_:
-                    continue
-
                 # if an object is not an instance, check if it's a moving object
                 if not ob_inst.is_instance:
                     if ob.name_full not in self.moving_objects:
-                        continue
+                        continue                    
+
+                rman_type = object_utils._detect_primitive_(ob)
+                if rman_type in object_utils._RMAN_NO_INSTANCES_:
+                    continue
 
                 rman_sg_node = self.get_rman_prototype(proto_key, ob=ob)
                 if not rman_sg_node:
