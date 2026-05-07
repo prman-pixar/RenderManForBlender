@@ -789,7 +789,7 @@ class RmanSceneSync(object):
 
     @time_this
     def check_instances(self, batch_mode=False):
-        deleted_obj_keys = list(self.rman_scene.rman_prototypes) # list of potential objects to delete
+        deleted_obj_keys = set(self.rman_scene.rman_prototypes.keys()) # list of potential objects to delete
         already_udpated = set() # set of objects already updated during our loop     
         self.need_cleaning = dict()     
         if self.rman_scene.use_blender_light_link:  
@@ -797,6 +797,7 @@ class RmanSceneSync(object):
         else:
             self.rman_scene.all_lightfilters = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.rman_scene.bl_scene)]
             self.rman_scene.all_lights = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.rman_scene.bl_scene, include_light_filters=False)]       
+        rman_group_translator = self.rman_scene.rman_translators['GROUP']
 
         rfb_log().debug("Updating instances")  
 
@@ -863,7 +864,7 @@ class RmanSceneSync(object):
                     is_empty_instancer = object_utils.is_empty_instancer(instance_parent)                    
                     
                 if proto_key in deleted_obj_keys:
-                    deleted_obj_keys.remove(proto_key)                         
+                    deleted_obj_keys.discard(proto_key)                         
                 
                 if rman_sg_node is None:
                     rman_sg_node = self.rman_scene.get_rman_prototype(proto_key)
@@ -954,7 +955,6 @@ class RmanSceneSync(object):
 
                 # simply grab the existing instance and update the transform and/or material
                 rman_sg_group = self.rman_scene.get_rman_sg_instance(instance, rman_sg_node, instance_parent, psys, create=False)
-                rman_group_translator = self.rman_scene.rman_translators['GROUP']
 
                 if self.num_instances_changed:
                     self.add_to_need_cleaning(instance, rman_sg_node)  
@@ -1006,10 +1006,10 @@ class RmanSceneSync(object):
                     # Delete any removed partcle systems
                     if proto_key in self.rman_scene.rman_particles:                                                
                         ob_psys = self.rman_scene.rman_particles[proto_key]
-                        rman_particle_nodes = list(ob_psys)
+                        rman_particle_nodes = set(ob_psys)
                         for psys in ob_eval.particle_systems:
                             try:
-                                rman_particle_nodes.remove(psys.settings.original)
+                                rman_particle_nodes.discard(psys.settings.original)
                             except:
                                 continue
                         if rman_particle_nodes:
