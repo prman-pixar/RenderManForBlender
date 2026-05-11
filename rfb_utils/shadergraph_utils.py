@@ -138,13 +138,6 @@ def get_light_node(ob, include_light_filters=True):
     else:
         return is_mesh_light(ob)
 
-def socket_node_input(nt, socket):
-    return next((l.from_node for l in nt.links if l.to_socket == socket), None)
-
-def socket_socket_input(nt, socket):
-    return next((l.from_socket for l in nt.links if l.to_socket == socket and socket.is_linked),
-                None)
-
 def get_socket_name(node, socket):
     if type(socket) == dict:
         return socket['name'].replace(' ', '')
