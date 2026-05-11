@@ -35,6 +35,10 @@ class RmanConvertNode:
             return False
         return (self.node_type == other.node_type and self.from_node == other.from_node and self.from_socket == other.from_socket and self.to_node == other.to_node and self.to_socket == other.to_socket)
     
+    def __hash__(self):                                                                                                                                              
+        return hash((self.node_type, id(self.from_node), id(self.from_socket),                                   
+                    id(self.to_node), id(self.to_socket)))    
+    
 def find_blimage_nodes(nt):
     '''
     Find all selected Blender/Cycles image nodes in a given node tree.
@@ -437,6 +441,7 @@ def gather_nodes(node, for_solo_node=False):
     '''
 
     nodes = []
+    seen = set()
     for socket in node.inputs:
         if socket.is_linked:
             link = socket.links[0]
@@ -454,7 +459,8 @@ def gather_nodes(node, for_solo_node=False):
                 # translate_node_group method
                 from_node = get_group_node(from_node)
             for sub_node in gather_nodes(from_node, for_solo_node=for_solo_node):
-                if sub_node not in nodes:
+                if sub_node not in seen:
+                    seen.add(sub_node)
                     nodes.append(sub_node)
 
             
@@ -477,11 +483,13 @@ def gather_nodes(node, for_solo_node=False):
             # either PxrToFloat3 or PxrToFloat conversion nodes         
             if is_socket_float_type(link.from_socket) and is_socket_float3_type(socket):
                 convert_node = RmanConvertNode('PxrToFloat3', link.from_node, link.from_socket, link.to_node, link.to_socket)
-                if convert_node not in nodes:
+                if convert_node not in seen:
+                    seen.add(convert_node)
                     nodes.append(convert_node)
             elif is_socket_float3_type(link.from_socket) and is_socket_float_type(socket):
                 convert_node = RmanConvertNode('PxrToFloat', link.from_node, link.from_socket, link.to_node, link.to_socket)
-                if convert_node not in nodes:
+                if convert_node not in seen:
+                    seen.add(convert_node)
                     nodes.append(convert_node)
 
     if hasattr(node, 'renderman_node_type') and node.renderman_node_type != 'output':
