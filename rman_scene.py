@@ -705,7 +705,7 @@ class RmanScene(object):
             if rman_type == 'LIGHT':
                 self.check_solo_light(rman_sg_node, ob_eval)
 
-            if rman_type in object_utils._RMAN_NO_INSTANCES_:
+            if rman_type in object_utils.RMAN_NO_INSTANCES:
                 continue
 
             self.export_instance(ob_eval, ob_inst, rman_sg_node, rman_type, instance_parent, psys)
@@ -874,7 +874,7 @@ class RmanScene(object):
                         continue                    
 
                 rman_type = object_utils._detect_primitive_(ob)
-                if rman_type in object_utils._RMAN_NO_INSTANCES_:
+                if rman_type in object_utils.RMAN_NO_INSTANCES:
                     continue
 
                 rman_sg_node = self.get_rman_prototype(proto_key, ob=ob)
@@ -896,7 +896,7 @@ class RmanScene(object):
                 sampled = deform_sampled.get(rman_sg_node, set())
                 if rman_sg_node.is_deforming and seg in rman_sg_node.deform_motion_steps and seg not in sampled:
                     rman_type = rman_sg_node.rman_type
-                    if rman_type in ['MESH', 'FLUID', 'CURVES']:
+                    if rman_type in object_utils.DEFORMING_BLUR_OBJECT_TYPES:
                         translator = self.rman_translators.get(rman_type, None)                        
                         if translator :
                             deform_idx = _motion_step_index(rman_sg_node.deform_motion_steps, seg)

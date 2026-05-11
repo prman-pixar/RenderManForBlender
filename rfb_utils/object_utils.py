@@ -3,7 +3,14 @@ from .prefs_utils import get_pref
 from . import string_utils
 
 # These types don't create instances
-_RMAN_NO_INSTANCES_ = ['EMPTY', 'EMPTY_INSTANCER', 'LIGHTFILTER']
+RMAN_NO_INSTANCES = frozenset({'EMPTY', 'EMPTY_INSTANCER', 'LIGHTFILTER'})
+
+DEFORMING_MODIFIERS = frozenset({'ARMATURE', 'MESH_SEQUENCE_CACHE', 'CAST', 'CLOTH', 'CURVE', 'DISPLACE',
+                           'HOOK', 'LATTICE', 'MESH_DEFORM', 'SHRINKWRAP', 'EXPLODE',
+                           'SIMPLE_DEFORM', 'SMOOTH', 'WAVE', 'SOFT_BODY',
+                           'SURFACE', 'MESH_CACHE', 'FLUID_SIMULATION',
+                           'DYNAMIC_PAINT'})
+DEFORMING_BLUR_OBJECT_TYPES = frozenset({'MESH', 'FLUID', 'CURVES'})
 
 def get_db_name(ob, rman_type='', psys=None):
     db_name = ''    
@@ -128,11 +135,6 @@ def _is_deforming_(ob, scene):
     if ob.is_deform_modified(scene, "RENDER"):
         return True
 
-    deforming_modifiers = ['ARMATURE', 'MESH_SEQUENCE_CACHE', 'CAST', 'CLOTH', 'CURVE', 'DISPLACE',
-                           'HOOK', 'LATTICE', 'MESH_DEFORM', 'SHRINKWRAP', 'EXPLODE',
-                           'SIMPLE_DEFORM', 'SMOOTH', 'WAVE', 'SOFT_BODY',
-                           'SURFACE', 'MESH_CACHE', 'FLUID_SIMULATION',
-                           'DYNAMIC_PAINT']
     if ob.modifiers:
         # special cases for auto subd/displace detection
         if len(ob.modifiers) == 1 and is_subd_last(ob):
@@ -141,7 +143,7 @@ def _is_deforming_(ob, scene):
             return False
 
         for mod in ob.modifiers:
-            if mod.type in deforming_modifiers:
+            if mod.type in DEFORMING_MODIFIERS:
                 return True
     if ob.data and hasattr(ob.data, 'shape_keys') and ob.data.shape_keys:
         return True

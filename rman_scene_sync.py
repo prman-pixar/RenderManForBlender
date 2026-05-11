@@ -947,7 +947,7 @@ class RmanSceneSync(object):
                                 continue 
                         already_udpated.add(proto_key)   
 
-                if rman_type in object_utils._RMAN_NO_INSTANCES_:
+                if rman_type in object_utils.RMAN_NO_INSTANCES:
                     if rman_type == 'EMPTY':
                         self.rman_scene._export_hidden_instance(ob_eval, rman_sg_node)
                     continue                         
