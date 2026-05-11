@@ -69,12 +69,6 @@ def is_light_filter(ob):
     rm = ob.data.renderman
     return (rm.renderman_light_role == 'RMAN_LIGHTFILTER')
 
-def is_portal_light(ob):
-    if ob.type != 'LIGHT':
-        return False
-    rm = ob.data.renderman
-    return (rm.renderman_light_role == 'RMAN_LIGHT' and rm.get_light_node_name() == 'PxrPortalLight')
-
 def is_empty_instancer(ob):
     return (_detect_primitive_(ob) == 'EMPTY_INSTANCER')
 
@@ -167,16 +161,6 @@ def is_transforming(ob, recurse=False):
         if not transforming and ob.parent.type == 'CURVE' and ob.parent.data:
             transforming = ob.parent.data.use_path
     return transforming
-
-def has_empty_parent(ob):
-    # check if the parent of ob is an Empty
-    if not ob:
-        return False
-    if not ob.parent:
-        return False
-    if _detect_primitive_(ob.parent) == 'EMPTY':
-        return True
-    return False
 
 def find_parent(ob):
     # Look for a parent that is not an armature or a camera
@@ -358,19 +342,3 @@ def get_active_material(ob):
                 if mat:
                     break
     return mat
-
-def _get_used_materials_(ob):
-    if ob.type == 'MESH' and len(ob.data.materials) > 0:
-        if len(ob.data.materials) == 1:
-            return [ob.data.materials[0]]
-        mat_ids = []
-        mesh = ob.data
-        num_materials = len(ob.data.materials)
-        for p in mesh.polygons:
-            if p.material_index not in mat_ids:
-                mat_ids.append(p.material_index)
-            if num_materials == len(mat_ids):
-                break
-        return [mesh.materials[i] for i in mat_ids]
-    else:
-        return [ob.active_material]     
