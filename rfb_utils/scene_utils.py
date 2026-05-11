@@ -100,14 +100,12 @@ class BlAttribute:
             npoints = len(attr.data)
             values = np.zeros(npoints*4, dtype=np.float32)
             attr.data.foreach_get('color', values)
-            delete_alpha = np.arange(3, values.size, 4)
-            values = np.delete(values, delete_alpha)
+            values = np.ascontiguousarray(values.reshape(-1, 4)[:, :3].flatten())
             if values_as_list:
                 values = np.reshape(values, (npoints, 3))
                 rman_attr.values = values.tolist()                
             else:
                 rman_attr.values = values            
-            rman_attr.values = values
 
         elif attr.data_type == 'FLOAT':
             rman_attr = BlAttribute()
