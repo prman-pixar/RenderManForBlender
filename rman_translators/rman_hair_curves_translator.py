@@ -1,15 +1,9 @@
 from .rman_translator import RmanTranslator
-from ..rfb_utils import transform_utils
-from ..rfb_utils import scenegraph_utils
 from ..rfb_utils.timer_utils import time_this
 from ..rfb_utils.scene_utils import BlAttribute
 from ..rfb_logger import rfb_log
 from ..rman_sg_nodes.rman_sg_haircurves import RmanSgHairCurves
-from mathutils import Vector
-import math
-import bpy    
 import numpy as np
-from copy import deepcopy
 
 class BlHair:
 
@@ -48,7 +42,7 @@ class RmanHairCurvesTranslator(RmanTranslator):
                 continue
             primvar = curves_sg.GetPrimVars()
 
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, bl_curve.points, "vertex", time_sample)  
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, bl_curve.points.data, "vertex", time_sample)  
             curves_sg.SetPrimVars(primvar)
 
     def get_child(self, i, rman_sg_hair):
@@ -69,16 +63,16 @@ class RmanHairCurvesTranslator(RmanTranslator):
 
         for i, bl_curve in enumerate(curves):
             curves_sg = self.get_child(i, rman_sg_hair)
-            curves_sg.Define(self.rman_scene.rman.Tokens.Rix.k_cubic, "nonperiodic", "catmull-rom", len(bl_curve.vertsArray), len(bl_curve.points))
+            curves_sg.Define(self.rman_scene.rman.Tokens.Rix.k_cubic, "nonperiodic", "catmull-rom", len(bl_curve.vertsArray), int(len(bl_curve.points)/3))
             primvar = curves_sg.GetPrimVars()                  
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, bl_curve.points, "vertex")
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, bl_curve.points.data, "vertex")
 
             primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, bl_curve.vertsArray, "uniform")
             index_nm = 'index'
             primvar.SetIntegerDetail(index_nm, bl_curve.index, "uniform")
 
             width_detail = "vertex" 
-            primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, bl_curve.hair_width, width_detail)
+            primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, bl_curve.hair_width.data, width_detail)
             
             BlAttribute.set_rman_primvars(primvar, bl_curve.bl_hair_attributes)
                     
@@ -129,7 +123,11 @@ class RmanHairCurvesTranslator(RmanTranslator):
         hair_attr = bl_hair_attributes.get(uv_map, None)
         hair_curve_attr = bl_curve.bl_hair_attributes.get(uv_map, None)
         if hair_attr and hair_curve_attr and hair_attr.rman_type == 'float2':
-            attr_copy = deepcopy(hair_curve_attr)
+            attr_copy = BlAttribute()                                                                                                                                        
+            attr_copy.rman_name = hair_curve_attr.rman_name                                                              
+            attr_copy.rman_detail = hair_curve_attr.rman_detail                                                                                                              
+            attr_copy.rman_type = hair_curve_attr.rman_type                                                                                                                  
+            attr_copy.values = list(hair_curve_attr.values)            
             attr_copy.rman_name = 'scalpST'
             bl_curve.bl_hair_attributes['scalpST'] = attr_copy
 
@@ -142,8 +140,8 @@ class RmanHairCurvesTranslator(RmanTranslator):
         bl_hair_attributes = dict()
         self.get_attributes(ob, bl_hair_attributes)
         for curve in db.curves:
-            if curve.points_length < 4:
-                rfb_log().error("We do not support curves with only 4 control points")
+            if curve.points_length < 2:
+                rfb_log().error("We do not support curves with less than 2 control points")
                 return []
 
             npoints = len(curve.points)
@@ -156,21 +154,17 @@ class RmanHairCurvesTranslator(RmanTranslator):
                 # radius is 0. Default to 0.005
                 widths.fill(0.005)
             widths = widths * 2
-            strand_points = strand_points.tolist()
-            widths = widths.tolist()
-
             
             # double the end points
-            strand_points = strand_points[:1] + \
-                strand_points + strand_points[-1:]
-
-            widths = widths[:1] + widths + widths[-1:]
+            strand_points = np.concatenate([strand_points[:1], strand_points, strand_points[-1:]]) 
+                                                                                      
+            widths = np.concatenate([widths[:1], widths, widths[-1:]])
             
             vertsInStrand = len(strand_points)
 
-            bl_curve.points.extend(strand_points)
+            bl_curve.points.append(strand_points)
             bl_curve.vertsArray.append(vertsInStrand)
-            bl_curve.hair_width.extend(widths)
+            bl_curve.hair_width.append(widths)
             bl_curve.index.append(curve.index)
             bl_curve.nverts += vertsInStrand           
 
@@ -180,12 +174,16 @@ class RmanHairCurvesTranslator(RmanTranslator):
             # if we get more than 100000 vertices, start a new BlHair.  This
             # is to avoid a maxint on the array length        
             if bl_curve.nverts > 100000:
+                bl_curve.points = np.concatenate(bl_curve.points).ravel()                                                         
+                bl_curve.hair_width = np.concatenate(bl_curve.hair_width)                
                 self._copy_uv_map(ob, bl_hair_attributes, bl_curve)
                 curve_sets.append(bl_curve)
                 bl_curve = BlHair()
             
 
         if bl_curve.nverts > 0:
+            bl_curve.points = np.concatenate(bl_curve.points).ravel()
+            bl_curve.hair_width = np.concatenate(bl_curve.hair_width)
             self._copy_uv_map(ob, bl_hair_attributes, bl_curve)       
             curve_sets.append(bl_curve)
 
