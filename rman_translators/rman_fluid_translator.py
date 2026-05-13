@@ -157,10 +157,10 @@ class RmanFluidTranslator(RmanTranslator):
         do_motion = self.rman_scene.do_motion_blur
         P, next_P, width = particles_utils.get_particles(ob, psys, inv_mtx, cur_frame, get_next_P=do_motion)        
 
-        if not P:
+        if not P.any():
             return
 
-        nm_pts = len(P)
+        nm_pts = int(len(P)/3)
         sg_node.Define(nm_pts)          
 
         primvar = sg_node.GetPrimVars()
@@ -172,11 +172,11 @@ class RmanFluidTranslator(RmanTranslator):
         particles_utils.get_primvars_particle(primvar, cur_frame, psys, [cur_frame], 0)      
         
         if do_motion:
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex", 0) 
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, next_P, "vertex", 1)  
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P.data, "vertex", 0) 
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, next_P.data, "vertex", 1)  
         else:
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex")               
-        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, width, "vertex")
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P.data, "vertex")               
+        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, width.data, "vertex")
         super().export_object_primvars(ob, primvar)
         sg_node.SetPrimVars(primvar)
 
