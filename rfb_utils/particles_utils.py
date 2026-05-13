@@ -1,6 +1,4 @@
-from mathutils import Vector
 import numpy as np
-from ..rfb_utils.timer_utils import time_this
 
 def get_particles(ob, psys, inv_mtx, frame, valid_frames=None, get_next_P=False, get_width=True):
     valid_frames = (frame, frame) if valid_frames is None else valid_frames
