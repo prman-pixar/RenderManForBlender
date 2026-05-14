@@ -629,6 +629,9 @@ def get_all_shading_nodes(scene=None):
         if not mat.use_nodes:
             continue
 
+        if mat.node_tree is None:
+            continue
+
         for n in mat.node_tree.nodes:
             if n.bl_idname == 'ShaderNodeGroup':
                 get_group_nodes(n, nodes)

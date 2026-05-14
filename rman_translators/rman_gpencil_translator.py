@@ -1,24 +1,19 @@
 from .rman_translator import RmanTranslator
 from ..rman_sg_nodes.rman_sg_gp import RmanSgGreaseP
 from ..rfb_utils import object_utils
-from ..rfb_utils import string_utils
 from ..rfb_utils import scenegraph_utils
-from ..rfb_logger import rfb_log
-from mathutils import Vector, Matrix
+from mathutils import Vector
+import mathutils
 
-import bpy
-import math
 import numpy as np
 
 _BIAS_ = 0.0000001
 _ADJUST_POINT_ = False
-_ADJUST_IN_NORMAL_DIR_FOR_FILLS_ = False
-
 class RmanGPencilTranslator(RmanTranslator):
 
     def __init__(self, rman_scene):
         super().__init__(rman_scene)
-        self.bl_type = 'GPENCIL' 
+        self.bl_type = 'GREASESPENCIL' 
 
     def export(self, ob, db_name):
         prim_type = object_utils._detect_primitive_(ob)
@@ -37,109 +32,28 @@ class RmanGPencilTranslator(RmanTranslator):
 
         return True    
 
-    def _create_mesh(self, ob, i, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=False):
-
-        gp_ob = ob.data     
-
-        pts = stroke.points
-        nverts = []
-        verts = []
-        st = []
-
-        mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-MESH-%d' % (lyr.info, i))
-
-        # get points
-        num_pts = len(pts)
-        P = np.zeros(num_pts*3, dtype=np.float32)
-        pts.foreach_get('co', P)
-        P = np.reshape(P, (num_pts, 3))
-        P = P.tolist()
-
-        if hasattr(pts[0], 'uv_fill'):
-            st = np.zeros(num_pts*2, dtype=np.float32)
-            pts.foreach_get('uv_fill', st)
-            st = np.reshape(st, (num_pts, 2))
-            st = st.tolist()                
-
-        for t in stroke.triangles:
-            nverts.append(3)
-            verts.append(t.v1)
-            verts.append(t.v2)
-            verts.append(t.v3)       
-
-            if adjust_point:
-
-                if _ADJUST_IN_NORMAL_DIR_FOR_FILLS_:
-                    # move each point in the normal direction a little bit
-                    # for fills                
-                    p1 = Vector(pts[t.v1].co)
-                    p2 = Vector(pts[t.v2].co)
-                    p3 = Vector(pts[t.v3].co)
-                    vec1 = p1 - p2
-                    vec2 = p1 - p3
-                    normal = vec2.cross(vec1).normalized()
-                    epsilon = normal * i * _BIAS_
-
-                    P[t.v1] = Vector(P[t.v1]) + epsilon
-                    P[t.v2] = Vector(P[t.v2]) + epsilon
-                    P[t.v3] = Vector(P[t.v3]) + epsilon
-
-                else:
-                    # get camera position
-                    cam_pos, rot, sca = self.rman_scene.main_camera.bl_camera.matrix_world.decompose()
-
-                    epsilon = i * _BIAS_
-                    P[t.v1] = Vector(P[t.v1]) + ((cam_pos - Vector(P[t.v1])).normalized() * epsilon)
-                    P[t.v2] = Vector(P[t.v2]) + ((cam_pos - Vector(P[t.v2])).normalized() * epsilon)
-                    P[t.v3] = Vector(P[t.v3]) + ((cam_pos - Vector(P[t.v3])).normalized() * epsilon)
-
-
-        num_polygons = len(stroke.triangles)
-        num_verts = len(verts)
-        mesh_sg.Define( num_polygons, num_pts, num_verts )
-                            
-        primvar = mesh_sg.GetPrimVars()
-        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex")
-
-        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")
-        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")  
-        if st:
-            primvar.SetFloatArrayDetail("st", st, 2, "vertex")  
-        super().export_object_primvars(ob, primvar)            
-        mesh_sg.SetPrimVars(primvar)
-        if rman_sg_material:
-            scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
-        rman_sg_gpencil.sg_node.AddChild(mesh_sg)     
-
-    def _create_points(self, ob, i, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=False):
+    def _create_points(self, ob, i, lyr, points, widths, mat, rman_sg_gpencil, rman_sg_material, adjust_point=False):
         gp_ob = ob.data 
 
-        num_pts = len(stroke.points)
-        points = np.zeros(num_pts*3, dtype=np.float32)
-        widths = np.zeros(num_pts, dtype=np.float32)
-        stroke.points.foreach_get('co', points)
-        stroke.points.foreach_get('pressure', widths)
-
-        points = np.reshape(points, (num_pts, 3))
-        points = points.tolist()    
-
+        num_pts = int(len(points)/3)
+        
         if adjust_point:
             cam_pos, rot, sca = self.rman_scene.main_camera.bl_camera.matrix_world.decompose()
             for j, pt in enumerate(points):
                 epsilon = i * _BIAS_            
-                points[j] = Vector(pt) + ((cam_pos - Vector(pt)).normalized() * epsilon)              
+                points[j] = Vector(pt) + ((cam_pos - Vector(pt)).normalized() * epsilon)  
+            points = np.array(points, dtype=np.float32)             
         
-        width_factor = 0.0012 * stroke.line_width
+        width_factor = 0.0012# * stroke.line_width
         widths = widths * width_factor #0.03
-        widths = widths.tolist()
-
-        points_sg = self.rman_scene.sg_scene.CreatePoints("%s-DOTS-%d" % (lyr.info, i))
+        
+        points_sg = self.rman_scene.sg_scene.CreatePoints("%s-DOTS-%d" % (lyr.name, i))
         i += 1                
         points_sg.Define(num_pts)
         primvar = points_sg.GetPrimVars()
 
-        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points, "vertex")  
-        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths, "vertex")              
+        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")  
+        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")              
                     
         super().export_object_primvars(ob, primvar)                    
         points_sg.SetPrimVars(primvar)
@@ -150,51 +64,50 @@ class RmanGPencilTranslator(RmanTranslator):
 
         rman_sg_gpencil.sg_node.AddChild(points_sg)                     
         
-    def _create_curve(self, ob, i, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=False):
-        gp_ob = ob.data       
+    def _create_mesh(self, ob, i, start_idx, lyr, points, st, triangles, mat, rman_sg_gpencil, rman_sg_material, adjust_point=False):
+ 
+        nverts = []
+        verts = []
+        mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-MESH-%d' % (lyr.name, i))
 
-        vertsArray = []
-        num_pts = len(stroke.points)
-        points = np.zeros(num_pts*3, dtype=np.float32)
-        widths = np.zeros(num_pts, dtype=np.float32)
-        stroke.points.foreach_get('co', points)
-        stroke.points.foreach_get('pressure', widths)
+        # get points
+        num_pts = int(len(points)/3)
 
-        points = np.reshape(points, (num_pts, 3))
-        points = points.tolist()        
-        
-        width_factor = 0.00083 * stroke.line_width
-        widths = widths * width_factor #0.05
-        widths = widths.tolist()
+        for tri_idx, local_tri in enumerate(triangles):
+            t = [idx + start_idx for idx in local_tri]
+            nverts.append(3)
+            verts.append(int(t[0]))
+            verts.append(int(t[1]))
+            verts.append(int(t[2]))
 
-        # double the first and last
-        points = points[:1] + \
-            points + points[-1:]
+        num_polygons = len(triangles)
+        num_verts = len(verts)
+        mesh_sg.Define( num_polygons, num_pts, num_verts )
+                            
+        primvar = mesh_sg.GetPrimVars()
+        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")
 
-        if len(points) < 4:
-            # not enough points to be a curve. export as points
-            self._create_points(ob, i, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=adjust_point)
-            return
+        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")
+        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")  
+        if st is not None:
+            primvar.SetFloatArrayDetail("st", st.data, 2, "vertex")  
+        super().export_object_primvars(ob, primvar)            
+        mesh_sg.SetPrimVars(primvar)
+        if rman_sg_material:
+            scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
+        rman_sg_gpencil.sg_node.AddChild(mesh_sg)          
 
-        if adjust_point:
-            cam_pos, rot, sca = self.rman_scene.main_camera.bl_camera.matrix_world.decompose()            
-            for j, pt in enumerate(points):
-                epsilon = i * _BIAS_            
-                points[j] = Vector(pt) + ((cam_pos - Vector(pt)).normalized() * epsilon)            
+    def _create_curve(self, ob, i, lyr, mat, points, widths, rman_sg_material, rman_sg_gpencil): 
 
-        widths = widths[:1] + widths + widths[-1:]
-        vertsArray.append(len(points))
-
-        curves_sg = self.rman_scene.sg_scene.CreateCurves("%s-STROKE-%d" % (lyr.info, i))
+        vertsArray = [int(len(points)/3)]
+        curves_sg = self.rman_scene.sg_scene.CreateCurves("%s-STROKE-%d" % (lyr.name, i))
         i += 1                
-        curves_sg.Define(self.rman_scene.rman.Tokens.Rix.k_cubic, "nonperiodic", "catmull-rom", len(vertsArray), len(points))
+        curves_sg.Define(self.rman_scene.rman.Tokens.Rix.k_cubic, "nonperiodic", "catmull-rom", len(vertsArray), int(len(points)/3))
         primvar = curves_sg.GetPrimVars()
 
-        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points, "vertex")                
+        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")                
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, vertsArray, "uniform")
-        primvar.SetIntegerDetail("index", range(len(vertsArray)), "uniform")
-
-        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths, "vertex")
+        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")
                     
         super().export_object_primvars(ob, primvar)                    
         curves_sg.SetPrimVars(primvar)
@@ -203,39 +116,80 @@ class RmanGPencilTranslator(RmanTranslator):
         if rman_sg_material:      
             scenegraph_utils.set_material(curves_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)
 
-        rman_sg_gpencil.sg_node.AddChild(curves_sg)    
+        rman_sg_gpencil.sg_node.AddChild(curves_sg)
 
     def _get_strokes_(self, ob, rman_sg_gpencil):
 
-        gp_ob = ob.data
+        gp_ob = ob.data                                                                                                                         
+                                                                                                                                                      
+        for lyr in gp_ob.layers:                                                                                                                                     
+            if lyr.hide:                                                                                         
+                continue                                                                                                                                             
+            frame = lyr.current_frame() 
+            if not frame:                                                                                                                                            
+                continue                                                                                         
+            drawing = frame.drawing  
 
-        j = 0
-        for nm,lyr in gp_ob.layers.items():
-            if lyr.hide:
-                continue
+            num_curves = drawing.attributes.domain_size('CURVE')
+            num_points = drawing.attributes.domain_size('POINT')
 
-            frame = lyr.active_frame
-            if not frame:
-                continue
-            for i, stroke in enumerate(frame.strokes):
-                j += i
-                mat =  gp_ob.materials[stroke.material_index]
-                if mat.grease_pencil.hide:
-                    continue      
-                rman_sg_material = self.rman_scene.rman_materials.get(mat.original, None)
+            curve_offsets = np.empty(num_curves + 1, dtype=np.int32)
+            drawing.curve_offsets.foreach_get('value', curve_offsets)
+            
+            positions = np.empty(num_points * 3, dtype=np.float32)
+            drawing.attributes['position'].data.foreach_get('vector', positions)
+            positions = positions.reshape(-1, 3)
 
-                if len(stroke.triangles) > 0 and rman_sg_material.sg_fill_mat:
-                    self._create_mesh(ob, j, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=_ADJUST_POINT_) 
-                    if rman_sg_material.sg_stroke_mat:
-                        if mat.grease_pencil.mode in ['DOTS', 'BOX']:
-                            self._create_points(ob, j, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=_ADJUST_POINT_)
-                        else:
-                            self._create_curve(ob, j, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=_ADJUST_POINT_)                        
+            radii = np.empty(num_points, dtype=np.float32)
+            drawing.attributes['radius'].data.foreach_get('value', radii)   
 
+            # not sure if we need this
+            #cyclic_flags = np.empty(num_curves, dtype=np.bool_)
+            #drawing.attributes['cyclic'].data.foreach_get('value', cyclic_flags)
+                    
+
+            mat_index_attr = drawing.attributes.get("material_index")
+            material_slots = ob.material_slots
+
+            uv_attr = drawing.attributes.get("uv_fac")
+            if uv_attr:
+                uv_coordinates = np.empty(num_points * 2, dtype=np.float32)
+                uv_attr.data.foreach_get('vector', uv_coordinates)
+                uv_coordinates = uv_coordinates.reshape(-1, 2)
+                        
+            for i in range(num_curves):  
+                start_idx = curve_offsets[i]
+                end_idx = curve_offsets[i + 1]            
+
+                # is_cyclic = cyclic_flags[i]       
+                slot_idx = mat_index_attr.data[i].value
+                rman_sg_material = None
+                has_fill_material = False
+                mat = None
+                if slot_idx < len(material_slots) and material_slots[slot_idx].material:
+                    mat = material_slots[slot_idx].material
+                    rman_sg_material = self.rman_scene.rman_materials.get(mat.original, None)                   
+                    if hasattr(mat, "grease_pencil"):
+                        has_fill_material = mat.grease_pencil.show_fill
+                should_fill = has_fill_material # and is_cyclic
+           
+                
+                if should_fill:
+                    # Slice points out of the flattened positional NumPy matrix
+                    stroke_coords = [mathutils.Vector(pos) for pos in positions[start_idx:end_idx]]
+                    if len(stroke_coords) < 3:
+                        continue
+                    points = positions.ravel()
+                    local_triangles = mathutils.geometry.tessellate_polygon([stroke_coords])
+                    st = None
+                    if uv_attr:
+                        st = uv_coordinates[start_idx:end_idx].ravel()
+                    self._create_mesh(ob, i, start_idx, lyr, points, st, local_triangles, mat, rman_sg_gpencil, rman_sg_material)
+                
                 else:
-                    if mat.grease_pencil.mode in ['DOTS', 'BOX']:
-                        self._create_points(ob, j, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=_ADJUST_POINT_)
+                    points = positions[start_idx:end_idx].ravel()
+                    widths = radii[start_idx:end_idx]                    
+                    if mat and mat.grease_pencil.mode in ['DOTS', 'BOX']:
+                        self._create_points(ob, i, lyr, points, widths, mat, rman_sg_gpencil, rman_sg_material, adjust_point=_ADJUST_POINT_)
                     else:
-                        self._create_curve(ob, j, lyr, stroke, mat, rman_sg_gpencil, rman_sg_material, adjust_point=_ADJUST_POINT_)               
-                i +=1
-            j += 1
+                        self._create_curve(ob, i, lyr, mat, points, widths, rman_sg_material, rman_sg_gpencil)

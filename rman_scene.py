@@ -193,7 +193,7 @@ class RmanScene(object):
         self.rman_translators['DELAYED_LOAD_ARCHIVE'] = RmanDraTranslator(rman_scene=self)
         self.rman_translators['PROCEDURAL_RUN_PROGRAM'] = RmanRunProgramTranslator(rman_scene=self)
         self.rman_translators['OPENVDB'] = RmanOpenVDBTranslator(rman_scene=self)
-        self.rman_translators['GPENCIL'] = RmanGPencilTranslator(rman_scene=self)
+        self.rman_translators['GREASEPENCIL'] = RmanGPencilTranslator(rman_scene=self)
         self.rman_translators['MESH'] = RmanMeshTranslator(rman_scene=self)
         self.rman_translators['QUADRIC'] = RmanQuadricTranslator(rman_scene=self)
         self.rman_translators['FLUID'] = RmanFluidTranslator(rman_scene=self)
