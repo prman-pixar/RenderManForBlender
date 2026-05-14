@@ -403,7 +403,7 @@ class PRMAN_PT_context_material(_RManPanelHeader, Panel):
 
     @classmethod
     def poll(cls, context):
-        if context.active_object and context.active_object.type == 'GPENCIL':
+        if context.active_object and context.active_object.type == 'GREASEPENCIL':
             return False
         else:
             return (context.material or context.object) and _RManPanelHeader.poll(context)

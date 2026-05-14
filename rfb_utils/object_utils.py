@@ -310,8 +310,8 @@ def _detect_primitive_(ob):
             if ob.is_instancer:
                 return 'EMPTY_INSTANCER'
             return 'EMPTY'
-        elif ob.type == 'GPENCIL':
-            return 'GPENCIL'
+        elif ob.type == 'GREASEPENCIL':
+            return 'GREASEPENCIL'
         else:
             return ob.type
     else:
