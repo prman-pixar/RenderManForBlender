@@ -650,6 +650,10 @@ class RmanScene(object):
         if rman_type == "META":
             # meta/blobbies are already in world space. Their instances don't need to
             # set a transform.
+            return rman_sg_group
+        elif rman_type == "GREASEPENCIL":
+            # same thing with grease pencils. We convert the points to world space
+            # in rman_gpencil_translator
             return rman_sg_group           
         rman_sg_group.sg_node.SetInheritTransform(False) # we don't want to inherit the transform                
         rman_group_translator.update_transform(ob_inst, rman_sg_group)
