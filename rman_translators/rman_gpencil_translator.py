@@ -43,12 +43,58 @@ class RmanGPencilTranslator(RmanTranslator):
             self.rman_scene.sg_scene.DeleteDagNode(c)                                                                                                            
         self._get_strokes_(ob, rman_sg_gpencil)                                                                                                                  
         return True  
+    
+    def _create_boxes(self, ob, i, lyr, points, widths, normal, mat, rman_sg_gpencil, rman_sg_material):  
+        pts = points.reshape(-1, 3)  
+        nverts = []                                                                                                                                              
+        verts = []                                                                                                                                               
+        mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-BOXES-%d' % (lyr.name, i))                          
+        num_pts = int(len(points) / 3)
+
+        # create vectors in the u and v direction
+        # of the plane that has this input normal
+        normal = Vector(normal)                                                                                                                                      
+        # pick a reference that isn't parallel to normal                                                                                                             
+        ref = Vector((1, 0, 0))                                                                                                                                      
+        if abs(normal.dot(ref)) > 0.9:                                                                                                                               
+            ref = Vector((0, 1, 0))                                                                                                                                  
+        u = normal.cross(ref).normalized()                                                                                                                           
+        v = normal.cross(u).normalized()        
+
+        mesh_pts = []    
+        vert_idx = 0  
+
+        # generate points to create a tiny square
+        # where the stroke point is the center                                                                                                                                                        
+        for j, pt in enumerate(pts):
+            p = Vector(pt)         
+            w = widths[j]
+            mesh_pt = [                                                                                                                                                     
+                p + u * w + v * w,   # top right                                                                                                                         
+                p - u * w + v * w,   # top left                                                                                                                          
+                p - u * w - v * w,   # bottom left                                                                                                                       
+                p + u * w - v * w,   # bottom right                                                                                                                      
+            ]         
+            mesh_pts.extend(mesh_pt)
+            nverts.append(4)
+            verts.extend([vert_idx, vert_idx+1, vert_idx+2, vert_idx+3])
+            vert_idx += 4
+                                                                                                                                                              
+        mesh_sg.Define(num_pts, int(len(mesh_pts)), len(verts))                                                                                                      
+        primvar = mesh_sg.GetPrimVars()                                                                                                                          
+        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, mesh_pts, "vertex")                                                               
+        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")                                                              
+        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")                                                                                                                                                        
+        super().export_object_primvars(ob, primvar)                                                                                                              
+        mesh_sg.SetPrimVars(primvar)                                                                                                                             
+        if rman_sg_material:
+            scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)
+        rman_sg_gpencil.sg_node.AddChild(mesh_sg)     
                                                                                                                                                             
-    def _create_points(self, ob, i, lyr, points, widths, mat, rman_sg_gpencil, rman_sg_material):                                            
+    def _create_dots(self, ob, i, lyr, points, widths, mat, rman_sg_gpencil, rman_sg_material):                                            
         num_pts = int(len(points) / 3)                                                                       
                                                                                                                                                                                                                                                                                         
-        points_sg = self.rman_scene.sg_scene.CreatePoints("%s-DOTS-%d" % (lyr.name, i))                                                                          
-        i += 1                                                                                                                                                   
+        points_sg = self.rman_scene.sg_scene.CreatePoints("%s-DOTS-%d" % (lyr.name, i))
         points_sg.Define(num_pts)                                                                                                                                
         primvar = points_sg.GetPrimVars()                                                                                                                        
         primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")                                                                       
@@ -59,22 +105,21 @@ class RmanGPencilTranslator(RmanTranslator):
             scenegraph_utils.set_material(points_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                                            
         rman_sg_gpencil.sg_node.AddChild(points_sg)                                                                                                              
                                                                                                                                                                 
-    def _create_mesh(self, ob, i, start_idx, lyr, positions_flat, st, triangles, mat, rman_sg_gpencil, rman_sg_material):                                        
+    def _create_mesh(self, ob, i, lyr, points, st, triangles, mat, rman_sg_gpencil, rman_sg_material):                                        
         nverts = []                                                                                                                                              
         verts = []                                                                                                                                               
         mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-MESH-%d' % (lyr.name, i))                          
-        num_pts = int(len(positions_flat) / 3)                                                                                                                   
+        num_pts = int(len(points) / 3)                                                                                                                   
                                                                                                                                                                 
-        for local_tri in triangles:                                                                                                                              
-            t = [idx + start_idx for idx in local_tri]                                                                                                           
-            nverts.append(3)                                                                                                                                     
-            verts.append(int(t[0]))                                                                                                                              
-            verts.append(int(t[1]))                                                                                                                              
-            verts.append(int(t[2]))                                                                                                                              
+        for local_tri in triangles:                                                                                                                                                                                                                                      
+            nverts.append(3)
+            verts.append(int(local_tri[0]))                                                                                                                              
+            verts.append(int(local_tri[1]))                                                                                                                              
+            verts.append(int(local_tri[2]))                                                                                                                              
                                                                                                                                                                 
         mesh_sg.Define(len(triangles), num_pts, len(verts))                                                                                                      
         primvar = mesh_sg.GetPrimVars()                                                                                                                          
-        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, positions_flat.data, "vertex")                                                               
+        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")                                                               
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")                                                              
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")                                                            
         if st is not None:                                                                                                                                       
@@ -183,8 +228,8 @@ class RmanGPencilTranslator(RmanTranslator):
                 rman_sg_material = None                                                                                                                          
                 is_hide = False          
                 has_fill = False
-                has_stroke = False                                                                   
-                is_dots = False                                                                                                                                  
+                has_stroke = False
+                gp_mode = 'LINES'
                 if slot_idx < len(material_slots) and material_slots[slot_idx].material:                                                                         
                     mat = material_slots[slot_idx].material                                                                                                                                                                         
                     if hasattr(mat, 'grease_pencil'):
@@ -194,7 +239,7 @@ class RmanGPencilTranslator(RmanTranslator):
                             rman_sg_material = self.rman_scene.rman_materials.get(mat.original, None)                                                                                                             
                             has_fill = mat.grease_pencil.show_fill and mat.grease_pencil.fill_color[3] > 0.0
                             has_stroke = mat.grease_pencil.show_stroke                                                                                               
-                            is_dots = mat.grease_pencil.mode in ['DOTS', 'BOX'] 
+                            gp_mode = mat.grease_pencil.mode
 
                 if is_hide:
                     continue
@@ -214,19 +259,30 @@ class RmanGPencilTranslator(RmanTranslator):
                         continue         
 
                     points_flat = np.ascontiguousarray(stroke_pts.ravel())                                                                                       
-                    st = None                                                                                                                                    
+                    st = None
                     if uv_coordinates is not None:                                                                                                               
                         st = uv_coordinates[start_idx:end_idx].ravel()                                                                                           
-                    self._create_mesh(ob, i, 0, lyr, points_flat, st,                                                                                            
+                    self._create_mesh(ob, i, lyr, points_flat, st,                                                                                            
                                     local_triangles, mat, rman_sg_gpencil, rman_sg_material)   
-                    continue
                                                                                                                               
                 elif has_stroke:                                                                                                                                                                                                                                   
-                    points = np.ascontiguousarray(stroke_pts.ravel())                                        
-                    widths = radii[start_idx:end_idx].copy() * 2.0                    
-                    if is_dots:
-                        self._create_points(ob, i, lyr, points, widths, mat,                                                                                     
-                                        rman_sg_gpencil, rman_sg_material)                                                                                           
+                    points = np.ascontiguousarray(stroke_pts.ravel())
+                    widths = radii[start_idx:end_idx].copy()
+                    if gp_mode == 'BOX':
+                        if layer_normal is not None:
+                            self._create_boxes(ob, i, lyr, points, widths, layer_normal, mat,
+                                            rman_sg_gpencil, rman_sg_material)
+                        else:
+                            widths = widths * 2.0
+                            self._create_dots(ob, i, lyr, points, widths, mat,                                                                                     
+                                            rman_sg_gpencil, rman_sg_material)
+
+                    elif gp_mode == 'DOTS':
+                        widths = widths * 2.0
+                        self._create_dots(ob, i, lyr, points, widths, mat,                                                                                     
+                                        rman_sg_gpencil, rman_sg_material)
+                       
                     else: 
+                        widths = widths * 2.0
                         self._create_curve(ob, i, lyr, mat, points, widths,                                                                                      
                                         rman_sg_material, rman_sg_gpencil)                        

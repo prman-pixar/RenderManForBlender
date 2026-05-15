@@ -200,7 +200,7 @@ class MATERIAL_PT_renderman_shader_surface(ShaderPanel, Panel):
             row.prop(mat, "diffuse_color")
 
             layout.separator()
-        if mat and not is_renderman_nodetree(mat):
+        if mat and not is_renderman_nodetree(mat) and mat.node_tree is not None:
             rm = mat.renderman
             row = layout.row()
             #row.prop(rm, "copy_color_params")
