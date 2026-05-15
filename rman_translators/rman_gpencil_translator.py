@@ -46,11 +46,7 @@ class RmanGPencilTranslator(RmanTranslator):
                                                                                                                                                             
     def _create_points(self, ob, i, lyr, points, widths, mat, rman_sg_gpencil, rman_sg_material):                                            
         num_pts = int(len(points) / 3)                                                                       
-
-                                                                                                                                                                
-        #width_factor = 0.0012                                                                                                                                    
-        #widths = widths * width_factor                                                                                                                           
-                                                                                                                                                                
+                                                                                                                                                                                                                                                                                        
         points_sg = self.rman_scene.sg_scene.CreatePoints("%s-DOTS-%d" % (lyr.name, i))                                                                          
         i += 1                                                                                                                                                   
         points_sg.Define(num_pts)                                                                                                                                
@@ -60,7 +56,7 @@ class RmanGPencilTranslator(RmanTranslator):
         super().export_object_primvars(ob, primvar)                                                                                                              
         points_sg.SetPrimVars(primvar)                                                                                                                           
         if rman_sg_material:                                                                                                                                     
-            scenegraph_utils.set_material(points_sg, rman_sg_material.sg_strok_mat, rman_sg_material, mat=mat, ob=ob)                                            
+            scenegraph_utils.set_material(points_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                                            
         rman_sg_gpencil.sg_node.AddChild(points_sg)                                                                                                              
                                                                                                                                                                 
     def _create_mesh(self, ob, i, start_idx, lyr, positions_flat, st, triangles, mat, rman_sg_gpencil, rman_sg_material):                                        
@@ -126,7 +122,10 @@ class RmanGPencilTranslator(RmanTranslator):
             drawing = frame.drawing                                                                                                                              
                                                                                                                                                                 
             num_curves = drawing.attributes.domain_size('CURVE')                                                                                                 
-            num_points = drawing.attributes.domain_size('POINT')                                                                                                 
+            num_points = drawing.attributes.domain_size('POINT')
+
+            if num_curves == 0 or num_points == 0:                                                                                                                           
+                continue                                                                                                             
                                                                                                                                                                 
             curve_offsets = np.empty(num_curves + 1, dtype=np.int32)                                                                                             
             drawing.curve_offsets.foreach_get('value', curve_offsets)                                                                                            
@@ -223,13 +222,11 @@ class RmanGPencilTranslator(RmanTranslator):
                     continue
                                                                                                                               
                 elif has_stroke:                                                                                                                                                                                                                                   
-                    if is_dots:          
-                        points = np.ascontiguousarray(stroke_pts.ravel())                                        
-                        widths = radii[start_idx:end_idx].copy()                                                                                                                                                     
+                    points = np.ascontiguousarray(stroke_pts.ravel())                                        
+                    widths = radii[start_idx:end_idx].copy() * 2.0                    
+                    if is_dots:
                         self._create_points(ob, i, lyr, points, widths, mat,                                                                                     
                                         rman_sg_gpencil, rman_sg_material)                                                                                           
-                    else:  
-                        points = np.ascontiguousarray(stroke_pts.ravel())                                        
-                        widths = radii[start_idx:end_idx].copy() * 2.0
+                    else: 
                         self._create_curve(ob, i, lyr, mat, points, widths,                                                                                      
                                         rman_sg_material, rman_sg_gpencil)                        
