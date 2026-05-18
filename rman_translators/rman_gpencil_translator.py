@@ -44,10 +44,11 @@ class RmanGPencilTranslator(RmanTranslator):
         self._get_strokes_(ob, rman_sg_gpencil)                                                                                                                  
         return True  
     
-    def _create_boxes(self, ob, i, lyr, points, widths, normal, mat, rman_sg_gpencil, rman_sg_material):  
+    def _create_boxes(self, ob, i, lyr, points, widths, opacities, normal, mat, rman_sg_gpencil, rman_sg_material):  
         pts = points.reshape(-1, 3)  
-        nverts = []                                                                                                                                              
-        verts = []                                                                                                                                               
+        nverts = []
+        verts = []
+        stroke_opacity = []
         mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-BOXES-%d' % (lyr.name, i))                          
         num_pts = int(len(points) / 3)
 
@@ -78,34 +79,37 @@ class RmanGPencilTranslator(RmanTranslator):
             mesh_pts.extend(mesh_pt)
             nverts.append(4)
             verts.extend([vert_idx, vert_idx+1, vert_idx+2, vert_idx+3])
+            stroke_opacity.extend([opacities[j]] * 4)
             vert_idx += 4
                                                                                                                                                               
         mesh_sg.Define(num_pts, int(len(mesh_pts)), len(verts))                                                                                                      
         primvar = mesh_sg.GetPrimVars()                                                                                                                          
         primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, mesh_pts, "vertex")                                                               
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")                                                              
-        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")                                                                                                                                                        
+        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")
+        primvar.SetFloatDetail("stroke_opacity", stroke_opacity, "vertex")
         super().export_object_primvars(ob, primvar)                                                                                                              
         mesh_sg.SetPrimVars(primvar)                                                                                                                             
         if rman_sg_material:
             scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)
         rman_sg_gpencil.sg_node.AddChild(mesh_sg)     
                                                                                                                                                             
-    def _create_dots(self, ob, i, lyr, points, widths, mat, rman_sg_gpencil, rman_sg_material):                                            
+    def _create_dots(self, ob, i, lyr, points, widths, opacities, mat, rman_sg_gpencil, rman_sg_material):                                            
         num_pts = int(len(points) / 3)                                                                       
                                                                                                                                                                                                                                                                                         
         points_sg = self.rman_scene.sg_scene.CreatePoints("%s-DOTS-%d" % (lyr.name, i))
         points_sg.Define(num_pts)                                                                                                                                
         primvar = points_sg.GetPrimVars()                                                                                                                        
         primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")                                                                       
-        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")                                                                   
+        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")
+        primvar.SetFloatDetail("stroke_opacity", opacities.data, "vertex")
         super().export_object_primvars(ob, primvar)                                                                                                              
         points_sg.SetPrimVars(primvar)                                                                                                                           
         if rman_sg_material:                                                                                                                                     
             scenegraph_utils.set_material(points_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                                            
         rman_sg_gpencil.sg_node.AddChild(points_sg)                                                                                                              
                                                                                                                                                                 
-    def _create_mesh(self, ob, i, lyr, points, st, triangles, mat, rman_sg_gpencil, rman_sg_material):                                        
+    def _create_mesh(self, ob, i, lyr, points, st, opacities, triangles, mat, rman_sg_gpencil, rman_sg_material):                                        
         nverts = []                                                                                                                                              
         verts = []                                                                                                                                               
         mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-MESH-%d' % (lyr.name, i))                          
@@ -121,7 +125,8 @@ class RmanGPencilTranslator(RmanTranslator):
         primvar = mesh_sg.GetPrimVars()                                                                                                                          
         primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")                                                               
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")                                                              
-        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")                                                            
+        primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")
+        primvar.SetFloatDetail("stroke_opacity", opacities.data, "vertex")
         if st is not None:                                                                                                                                       
             primvar.SetFloatArrayDetail("st", st.data, 2, "vertex")                                                                                              
         super().export_object_primvars(ob, primvar)                                                                                                              
@@ -130,10 +135,11 @@ class RmanGPencilTranslator(RmanTranslator):
             scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
         rman_sg_gpencil.sg_node.AddChild(mesh_sg)                                                                                                                
                                                                                                                                                                 
-    def _create_curve(self, ob, i, lyr, mat, points, widths, rman_sg_material, rman_sg_gpencil):                                                                 
+    def _create_curve(self, ob, i, lyr, mat, points, widths, opacities, rman_sg_material, rman_sg_gpencil):                                                                 
         pts = points.reshape(-1, 3)
         pts = np.concatenate([pts[:1], pts, pts[-1:]])                                                                                                           
-        widths = np.concatenate([widths[:1], widths, widths[-1:]])                                                                                               
+        widths = np.concatenate([widths[:1], widths, widths[-1:]])
+        opacities = np.concatenate([opacities[:1], opacities, opacities[-1:]])
         points = pts.ravel()                                                                                                                                     
                                                                                                                                                                 
         vertsArray = [int(len(points) / 3)]                                                                                                                      
@@ -143,7 +149,8 @@ class RmanGPencilTranslator(RmanTranslator):
         primvar = curves_sg.GetPrimVars()                                                                                                                        
         primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")                                                                       
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, vertsArray, "uniform")                                                          
-        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")                                                                   
+        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")
+        primvar.SetFloatDetail("stroke_opacity", opacities.data, "vertex")
         super().export_object_primvars(ob, primvar)                                                                                                              
         curves_sg.SetPrimVars(primvar)                                                                                                                           
         if rman_sg_material:
@@ -153,10 +160,20 @@ class RmanGPencilTranslator(RmanTranslator):
                 scenegraph_utils.set_material(curves_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                      
         rman_sg_gpencil.sg_node.AddChild(curves_sg)                                                                                                              
                                                                                                                                                                 
-    def _get_strokes_(self, ob, rman_sg_gpencil):                                                                                                                
-        gp_ob = ob.data                                                                                                                                          
-        material_slots = ob.material_slots                                                                                                                       
-                                                                                                                                                                
+    def _get_strokes_(self, ob, rman_sg_gpencil):
+        gp_ob = ob.data
+        material_slots = ob.material_slots
+
+        # Use camera view direction as the reference for consistent
+        # z-offset direction across all layers
+        cam_ob = self.rman_scene.bl_scene.camera
+        if cam_ob:
+            # Camera looks along its local -Z axis
+            cam_forward = cam_ob.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+            view_ref = np.array(cam_forward, dtype=np.float32)
+        else:
+            view_ref = None
+
         for layer_idx, lyr in enumerate(gp_ob.layers):                                                                                                           
             if lyr.hide:                                                                                                                                         
                 continue                                                                                                                                         
@@ -181,6 +198,13 @@ class RmanGPencilTranslator(RmanTranslator):
             radii = np.empty(num_points, dtype=np.float32)                                                                                                       
             drawing.attributes['radius'].data.foreach_get('value', radii) 
 
+            opacities = np.empty(num_points, dtype=np.float32)                                                                                                                                                                                                                                                           
+            opacity_attr = drawing.attributes.get('opacity')                                                                                                                                                                                                                                                             
+            if opacity_attr:                                                                                                                                                                                                                                                                                             
+                opacity_attr.data.foreach_get('value', opacities)                                                                                                                                                                                                                                                        
+            else:                                                                                                                                                                                                                                                                                                        
+                opacities.fill(1.0)            
+
             cyclic_flags = np.empty(num_curves, dtype=np.bool_)                                                          
             drawing.attributes['cyclic'].data.foreach_get('value', cyclic_flags)                                   
                                                                                                                                                                 
@@ -193,33 +217,28 @@ class RmanGPencilTranslator(RmanTranslator):
                 uv_attr.data.foreach_get('vector', uv_coordinates)
                 uv_coordinates = uv_coordinates.reshape(-1, 2)                                                                                                   
 
-            layer_normal = None                                                                                                                                                                
-            for i in range(num_curves):                                                                                                                          
-                start_idx = curve_offsets[i]                                                                                                                     
-                end_idx = curve_offsets[i + 1]      
-                is_cyclic = bool(cyclic_flags[i])                                                                                                             
+            for i in range(num_curves):
+                start_idx = curve_offsets[i]
+                end_idx = curve_offsets[i + 1]
+                is_cyclic = bool(cyclic_flags[i])
 
+                # apply z-offset along plane normal to prevent coplanar Z-fighting
+                stroke_pts_raw = positions[start_idx:end_idx]
+                world_mat = np.array(ob.matrix_world, dtype=np.float32).reshape(4, 4)
+                ones = np.ones((len(stroke_pts_raw), 1), dtype=np.float32)
+                stroke_pts_raw = (np.hstack([stroke_pts_raw, ones]) @ world_mat.T)[:, :3]
 
-                # apply z-offset along plane normal to prevent coplanar Z-fighting     
-                #
-                stroke_pts_raw = positions[start_idx:end_idx] 
-                world_mat = np.array(ob.matrix_world, dtype=np.float32).reshape(4, 4)                                        
-                ones = np.ones((len(stroke_pts_raw), 1), dtype=np.float32)                                                                                                           
-                stroke_pts_raw = (np.hstack([stroke_pts_raw, ones]) @ world_mat.T)[:, :3]                                                                                                                    
-                
-                plane = _compute_stroke_plane(stroke_pts_raw)    
-                if plane is not None:                                                                                                                                                                
+                plane = _compute_stroke_plane(stroke_pts_raw)
+                if plane is not None:
                     normal_vec = np.array(plane[0], dtype=np.float32)
-                                                                                               
-                    # first valid stroke sets the reference direction for this layer                                                                                         
-                    if layer_normal is None:                                                                                                                                 
-                        layer_normal = normal_vec.copy()                                                                                                                     
-                    elif np.dot(normal_vec, layer_normal) < 0:                                              
-                        normal_vec = -normal_vec  # flip to match layer reference 
+
+                    # Flip normal to face the camera (same direction as view)
+                    if view_ref is not None and np.dot(normal_vec, view_ref) < 0:
+                        normal_vec = -normal_vec
 
                     offset = -(layer_idx * LAYER_Z_OFFSET + i * CURVE_Z_OFFSET)
-                    stroke_pts = stroke_pts_raw + normal_vec * offset                                                                                                    
-                else:                                                                                                                                                            
+                    stroke_pts = stroke_pts_raw + normal_vec * offset
+                else:
                     stroke_pts = stroke_pts_raw.copy()                                                                                                                                                                                                                                                    
                                                                                                                                                             
                 slot_idx = mat_index_attr.data[i].value if mat_index_attr else 0                                                                                 
@@ -242,7 +261,8 @@ class RmanGPencilTranslator(RmanTranslator):
 
                 if is_hide:
                     continue
-                                                                                                                                                                                                                                                
+
+                stroke_opacities = opacities[start_idx:end_idx]                                                                                                                                                                                                                                                
                 if has_fill:
                     ## Not sure if this is needed. 
 
@@ -263,27 +283,27 @@ class RmanGPencilTranslator(RmanTranslator):
                     st = None
                     if uv_coordinates is not None:                                                                                                               
                         st = uv_coordinates[start_idx:end_idx].ravel()                                                                                           
-                    self._create_mesh(ob, i, lyr, points_flat, st,                                                                                            
+                    self._create_mesh(ob, i, lyr, points_flat, st, stroke_opacities,
                                     local_triangles, mat, rman_sg_gpencil, rman_sg_material)   
                                                                                                                               
                 elif has_stroke:                                                                                                                                                                                                                                   
                     points = np.ascontiguousarray(stroke_pts.ravel())
                     widths = radii[start_idx:end_idx].copy()
                     if gp_mode == 'BOX':
-                        if layer_normal is not None:
-                            self._create_boxes(ob, i, lyr, points, widths, layer_normal, mat,
+                        if plane is not None:
+                            self._create_boxes(ob, i, lyr, points, widths, stroke_opacities, normal_vec, mat,
                                             rman_sg_gpencil, rman_sg_material)
                         else:
                             widths = widths * 2.0
-                            self._create_dots(ob, i, lyr, points, widths, mat,                                                                                     
+                            self._create_dots(ob, i, lyr, points, widths, stroke_opacities, mat,                                                                                     
                                             rman_sg_gpencil, rman_sg_material)
 
                     elif gp_mode == 'DOTS' or int(len(points)/3) < 2:
                         widths = widths * 2.0
-                        self._create_dots(ob, i, lyr, points, widths, mat,                                                                                     
+                        self._create_dots(ob, i, lyr, points, widths, stroke_opacities, mat,                                                                                     
                                         rman_sg_gpencil, rman_sg_material)
                        
                     else: 
                         widths = widths * 2.0
-                        self._create_curve(ob, i, lyr, mat, points, widths,                                                                                      
+                        self._create_curve(ob, i, lyr, mat, points, widths, stroke_opacities,
                                         rman_sg_material, rman_sg_gpencil)                        
