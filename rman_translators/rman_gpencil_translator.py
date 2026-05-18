@@ -252,7 +252,7 @@ class RmanGPencilTranslator(RmanTranslator):
                     #else:
                     #    stroke_coords = [Vector(pos) for pos in stroke_pts]                                      
                     #    if stroke_coords[0] != stroke_coords[-1]:
-                    #        stroke_coords.append(stroke_pts[0])
+                    #        stroke_coords.append(stroke_coords[0])
 
                     stroke_coords = [Vector(pos) for pos in stroke_pts]
                     local_triangles = mathutils.geometry.tessellate_polygon([stroke_coords])
