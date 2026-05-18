@@ -141,6 +141,7 @@ class RmanGPencilTranslator(RmanTranslator):
             mesh_pts.extend(mesh_pt)
             nverts.append(4)
             verts.extend([vert_idx, vert_idx+1, vert_idx+2, vert_idx+3])
+            stroke_opacity.extend([opacities[j]] * 4)
             vert_idx += 4
 
         if opacities.any():
