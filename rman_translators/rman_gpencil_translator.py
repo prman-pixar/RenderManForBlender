@@ -131,7 +131,7 @@ class RmanGPencilTranslator(RmanTranslator):
         rman_sg_gpencil.sg_node.AddChild(mesh_sg)                                                                                                                
                                                                                                                                                                 
     def _create_curve(self, ob, i, lyr, mat, points, widths, rman_sg_material, rman_sg_gpencil):                                                                 
-        pts = points.reshape(-1, 3)                                                                                                                              
+        pts = points.reshape(-1, 3)
         pts = np.concatenate([pts[:1], pts, pts[-1:]])                                                                                                           
         widths = np.concatenate([widths[:1], widths, widths[-1:]])                                                                                               
         points = pts.ravel()                                                                                                                                     
@@ -252,10 +252,10 @@ class RmanGPencilTranslator(RmanTranslator):
                         stroke_coords = [Vector(pos) for pos in stroke_pts]                                      
                         if stroke_coords[0] != stroke_coords[-1]:
                             stroke_coords.append(stroke_pts[0])
-                                                                                                                                                                                                                                             
-                    stroke_coords = [Vector(pos) for pos in stroke_pts]                                      
-                    local_triangles = mathutils.geometry.tessellate_polygon([stroke_coords])                     
-                    if not local_triangles:                                                           
+
+                    stroke_coords = [Vector(pos) for pos in stroke_pts]
+                    local_triangles = mathutils.geometry.tessellate_polygon([stroke_coords])
+                    if not local_triangles:
                         continue         
 
                     points_flat = np.ascontiguousarray(stroke_pts.ravel())                                                                                       
@@ -277,7 +277,7 @@ class RmanGPencilTranslator(RmanTranslator):
                             self._create_dots(ob, i, lyr, points, widths, mat,                                                                                     
                                             rman_sg_gpencil, rman_sg_material)
 
-                    elif gp_mode == 'DOTS':
+                    elif gp_mode == 'DOTS' or int(len(points)/3) < 2:
                         widths = widths * 2.0
                         self._create_dots(ob, i, lyr, points, widths, mat,                                                                                     
                                         rman_sg_gpencil, rman_sg_material)

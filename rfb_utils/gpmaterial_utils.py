@@ -49,13 +49,15 @@ def gp_material_stroke_texture(mat, rman, rman_sg_material, handle):
         texture_handle = '%s-PxrTexture' % handle
 
         nodeID = '%s|filename|%s' % (texture_handle, real_file)
-        output_tex = texture_utils.get_txmanager().get_output_tex_from_id(nodeID)
+        bl_txmanager = texture_utils.get_txmanager()
+        output_tex = bl_txmanager.get_output_tex_from_id(nodeID)
         if output_tex == '':  
-            txfile = texture_utils.get_txmanager().txmanager.add_texture(nodeID, real_file, nodetype='PxrTexture') 
+            bl_txmanager.txmanager.add_texture(nodeID, real_file, nodetype='PxrTexture') 
+            txfile = bl_txmanager.get_txfile_from_id(nodeID)
             if txfile.state in (txmanager.STATE_EXISTS, txmanager.STATE_IS_TEX):
                 output_tex = txfile.get_output_texture()
             else:
-                output_tex = texture_utils.get_txmanager().txmanager.get_placeholder_tex() 
+                output_tex = txmanager.txmanager.get_placeholder_tex() 
 
         texture = rman.SGManager.RixSGShader("Pattern", "PxrTexture", texture_handle) 
         mat_sg_nodes.append(texture)
@@ -118,13 +120,15 @@ def gp_material_fill_texture(mat, rman, rman_sg_material, handle):
         texture_handle = '%s-PxrTexture' % handle
 
         nodeID = '%s|filename|%s' % (texture_handle, real_file)
-        output_tex = texture_utils.get_txmanager().get_output_tex_from_id(nodeID)
+        bl_txmanager = texture_utils.get_txmanager()
+        output_tex = bl_txmanager.get_output_tex_from_id(nodeID)
         if output_tex == '':  
-            txfile = texture_utils.get_txmanager().txmanager.add_texture(nodeID, real_file, nodetype='PxrTexture') 
+            bl_txmanager.txmanager.add_texture(nodeID, real_file, nodetype='PxrTexture') 
+            txfile = bl_txmanager.get_txfile_from_id(nodeID)
             if txfile.state in (txmanager.STATE_EXISTS, txmanager.STATE_IS_TEX):
                 output_tex = txfile.get_output_texture()
             else:
-                output_tex = texture_utils.get_txmanager().txmanager.get_placeholder_tex() 
+                output_tex = bl_txmanager.txmanager.get_placeholder_tex() 
 
         texture = rman.SGManager.RixSGShader("Pattern", "PxrTexture", texture_handle) 
         mat_sg_nodes.append(texture)
