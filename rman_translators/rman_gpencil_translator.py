@@ -137,8 +137,7 @@ class RmanGPencilTranslator(RmanTranslator):
         points = pts.ravel()                                                                                                                                     
                                                                                                                                                                 
         vertsArray = [int(len(points) / 3)]                                                                                                                      
-        curves_sg = self.rman_scene.sg_scene.CreateCurves("%s-STROKE-%d" % (lyr.name, i))                                                                        
-        i += 1                                                                                                                                                   
+        curves_sg = self.rman_scene.sg_scene.CreateCurves("%s-STROKE-%d" % (lyr.name, i))
         curves_sg.Define(self.rman_scene.rman.Tokens.Rix.k_cubic, "nonperiodic", "catmull-rom",                                                                  
                         len(vertsArray), int(len(points) / 3))                                                                                                   
         primvar = curves_sg.GetPrimVars()                                                                                                                        
@@ -245,13 +244,15 @@ class RmanGPencilTranslator(RmanTranslator):
                     continue
                                                                                                                                                                                                                                                 
                 if has_fill:
-                    if not is_cyclic:
-                        stroke_coords = [Vector(pos) for pos in stroke_pts]    
-                        stroke_coords.append(stroke_coords[0])
-                    else:
-                        stroke_coords = [Vector(pos) for pos in stroke_pts]                                      
-                        if stroke_coords[0] != stroke_coords[-1]:
-                            stroke_coords.append(stroke_pts[0])
+                    ## Not sure if this is needed. 
+
+                    #if not is_cyclic:
+                    #    stroke_coords = [Vector(pos) for pos in stroke_pts]    
+                    #    stroke_coords.append(stroke_coords[0])
+                    #else:
+                    #    stroke_coords = [Vector(pos) for pos in stroke_pts]                                      
+                    #    if stroke_coords[0] != stroke_coords[-1]:
+                    #        stroke_coords.append(stroke_pts[0])
 
                     stroke_coords = [Vector(pos) for pos in stroke_pts]
                     local_triangles = mathutils.geometry.tessellate_polygon([stroke_coords])
