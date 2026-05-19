@@ -141,7 +141,8 @@ class RmanGPencilTranslator(RmanTranslator):
             mesh_pts.extend(mesh_pt)
             nverts.append(4)
             verts.extend([vert_idx, vert_idx+1, vert_idx+2, vert_idx+3])
-            stroke_opacity.extend([opacities[j]] * 4)
+            if opacities.any():
+                stroke_opacity.extend([opacities[j]] * 4)
             vert_idx += 4
 
         if opacities.any():
@@ -366,20 +367,13 @@ class RmanGPencilTranslator(RmanTranslator):
 
                 stroke_opacities = opacities[start_idx:end_idx]                                                                                                                                                                                                                                                
                 if has_fill:
-                    ## Not sure if this is needed. 
+                    if plane is not None:
+                        fill_pts, local_triangles = _tessellate_stroke_fill(stroke_pts, plane[0])
+                    else:
+                        fill_pts, local_triangles = None, None
 
-                    #if not is_cyclic:
-                    #    stroke_coords = [Vector(pos) for pos in stroke_pts]    
-                    #    stroke_coords.append(stroke_coords[0])
-                    #else:
-                    #    stroke_coords = [Vector(pos) for pos in stroke_pts]                                      
-                    #    if stroke_coords[0] != stroke_coords[-1]:
-                    #        stroke_coords.append(stroke_coords[0])
-
-                    stroke_coords = [Vector(pos) for pos in stroke_pts]
-                    local_triangles = mathutils.geometry.tessellate_polygon([stroke_coords])
-                    if not local_triangles:
-                        continue         
+                    if fill_pts is None or local_triangles is None:
+                        continue
 
                     points_flat = np.ascontiguousarray(fill_pts.ravel())
                     st = None
