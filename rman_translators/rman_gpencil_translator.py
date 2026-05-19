@@ -115,7 +115,7 @@ class RmanGPencilTranslator(RmanTranslator):
         pts = points.reshape(-1, 3)  
         nverts = []
         verts = []
-        stroke_opacity = []
+        stroke_opacity = None
         mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-BOXES-%d' % (lyr.name, i))                          
         num_pts = int(len(points) / 3)
 
@@ -138,17 +138,18 @@ class RmanGPencilTranslator(RmanTranslator):
             mesh_pts.extend(mesh_pt)
             nverts.append(4)
             verts.extend([vert_idx, vert_idx+1, vert_idx+2, vert_idx+3])
-            if opacities.any():
-                stroke_opacity.extend([opacities[j]] * 4)
             vert_idx += 4
+
+        if opacities.any():
+            stroke_opacity = np.repeat(opacities, 4)
                                                                                                                                                               
         mesh_sg.Define(num_pts, int(len(mesh_pts)), len(verts))                                                                                                      
         primvar = mesh_sg.GetPrimVars()                                                                                                                          
         primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, mesh_pts, "vertex")                                                               
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")                                                              
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")
-        #if stroke_opacity:
-        #    primvar.SetFloatDetail("stroke_opacity", stroke_opacity, "vertex")
+        if stroke_opacity is not None:
+            primvar.SetFloatDetail("stroke_opacity", stroke_opacity.data, "vertex")
         super().export_object_primvars(ob, primvar)                                                                                                              
         mesh_sg.SetPrimVars(primvar)                                                                                                                             
         if rman_sg_material:
