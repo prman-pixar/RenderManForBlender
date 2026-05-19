@@ -11,19 +11,86 @@ LAYER_Z_OFFSET = 0.001
 CURVE_Z_OFFSET = 0.00001
                                                                                                                                                                 
                                                                                                                                                                 
-def _compute_stroke_plane(pts):                                                                                                                                  
-    if len(pts) < 3:                                                                                                                                             
-        return None                                                                                                                                              
+def _compute_stroke_plane(pts):
+    if len(pts) < 3:
+        return None
     p0 = pts[0].astype(np.float64)
-    for i in range(1, len(pts) - 1):                                                                                                                             
-        v1 = pts[i].astype(np.float64) - p0                                                                                                                      
-        v2 = pts[i + 1].astype(np.float64) - p0                                                                                                                  
-        normal = np.cross(v1, v2)                                                                                                                                
-        length = np.linalg.norm(normal)                                                                                                                          
-        if length > 1e-10:                                                                                                                                       
-            normal /= length                                                                                 
-            return (normal, np.dot(normal, p0))                                                                                                                  
-    return None                                                                                                                                                  
+    for i in range(1, len(pts) - 1):
+        v1 = pts[i].astype(np.float64) - p0
+        v2 = pts[i + 1].astype(np.float64) - p0
+        normal = np.cross(v1, v2)
+        length = np.linalg.norm(normal)
+        if length > 1e-10:
+            normal /= length
+            return (normal, np.dot(normal, p0))
+    return None
+
+def _build_projection_basis(plane_normal):
+    normal = Vector(plane_normal)
+    ref = Vector((1, 0, 0))
+    if abs(normal.dot(ref)) > 0.9:
+        ref = Vector((0, 1, 0))
+    u_axis = normal.cross(ref).normalized()
+    v_axis = normal.cross(u_axis).normalized()
+
+    return u_axis, v_axis    
+
+def _tessellate_stroke_fill(stroke_pts_3d, plane_normal):
+    """Tessellate a grease pencil stroke fill using Constrained Delaunay Triangulation.
+
+    Projects 3D points onto the stroke plane for 2D tessellation, then maps
+    results back to 3D. Handles self-intersecting polygons correctly.
+
+    Args:
+        stroke_pts_3d: Nx3 numpy array of 3D world-space positions
+        plane_normal: the stroke plane normal (from _compute_stroke_plane)
+
+    Returns:
+        (points_3d, faces) where points_3d is an Nx3 array (may have more points
+        than input if self-intersections exist) and faces is a list of tuples of
+        vertex indices, or (None, None) on failure.
+    """
+    n = len(stroke_pts_3d)
+    if n < 3:
+        return None, None
+
+    # Build a 2D projection basis from the plane normal
+    u_axis, v_axis = _build_projection_basis(plane_normal)
+    
+    origin = stroke_pts_3d[0]
+    pts_2d = []
+    for p in stroke_pts_3d:
+        d = Vector(p) - Vector(origin)
+        pts_2d.append((d.dot(u_axis), d.dot(v_axis)))
+
+    edges = [(i, (i + 1) % n) for i in range(n)]
+
+    try:
+        result = mathutils.geometry.delaunay_2d_cdt(pts_2d, edges, [], 2, 1e-6)
+    except Exception:
+        return None, None
+
+    out_verts, _out_edges, out_faces, orig_verts, _orig_edges, _orig_faces = result
+
+    if not out_faces:
+        return None, None
+
+    # Build 3D positions for all output vertices
+    num_out = len(out_verts)
+    pts_3d = np.empty((num_out, 3), dtype=np.float32)
+
+    # Original vertices map directly
+    for out_idx, orig_list in enumerate(orig_verts):
+        if len(orig_list) >= 1 and orig_list[0] < n:
+            pts_3d[out_idx] = stroke_pts_3d[orig_list[0]]
+        else:
+            # New vertex at an intersection point - reconstruct 3D from 2D
+            ov = out_verts[out_idx]
+            pts_3d[out_idx] = (np.array(origin, dtype=np.float32)
+                               + float(ov[0]) * np.array(u_axis, dtype=np.float32)
+                               + float(ov[1]) * np.array(v_axis, dtype=np.float32))
+
+    return pts_3d, out_faces                                                                                                                                                  
                                                                                                                                                                 
 class RmanGPencilTranslator(RmanTranslator):                                                                                                                     
                                                                                                                                                                 
@@ -52,15 +119,7 @@ class RmanGPencilTranslator(RmanTranslator):
         mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-BOXES-%d' % (lyr.name, i))                          
         num_pts = int(len(points) / 3)
 
-        # create vectors in the u and v direction
-        # of the plane that has this input normal
-        normal = Vector(normal)                                                                                                                                      
-        # pick a reference that isn't parallel to normal                                                                                                             
-        ref = Vector((1, 0, 0))                                                                                                                                      
-        if abs(normal.dot(ref)) > 0.9:                                                                                                                               
-            ref = Vector((0, 1, 0))                                                                                                                                  
-        u = normal.cross(ref).normalized()                                                                                                                           
-        v = normal.cross(u).normalized()        
+        u, v = _build_projection_basis(normal)      
 
         mesh_pts = []    
         vert_idx = 0  
@@ -79,7 +138,8 @@ class RmanGPencilTranslator(RmanTranslator):
             mesh_pts.extend(mesh_pt)
             nverts.append(4)
             verts.extend([vert_idx, vert_idx+1, vert_idx+2, vert_idx+3])
-            stroke_opacity.extend([opacities[j]] * 4)
+            if opacities.any():
+                stroke_opacity.extend([opacities[j]] * 4)
             vert_idx += 4
                                                                                                                                                               
         mesh_sg.Define(num_pts, int(len(mesh_pts)), len(verts))                                                                                                      
@@ -87,7 +147,8 @@ class RmanGPencilTranslator(RmanTranslator):
         primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, mesh_pts, "vertex")                                                               
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")                                                              
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_vertices, verts, "facevarying")
-        primvar.SetFloatDetail("stroke_opacity", stroke_opacity, "vertex")
+        #if stroke_opacity:
+        #    primvar.SetFloatDetail("stroke_opacity", stroke_opacity, "vertex")
         super().export_object_primvars(ob, primvar)                                                                                                              
         mesh_sg.SetPrimVars(primvar)                                                                                                                             
         if rman_sg_material:
@@ -109,19 +170,18 @@ class RmanGPencilTranslator(RmanTranslator):
             scenegraph_utils.set_material(points_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                                            
         rman_sg_gpencil.sg_node.AddChild(points_sg)                                                                                                              
                                                                                                                                                                 
-    def _create_mesh(self, ob, i, lyr, points, st, opacities, triangles, mat, rman_sg_gpencil, rman_sg_material):                                        
-        nverts = []                                                                                                                                              
-        verts = []                                                                                                                                               
-        mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-MESH-%d' % (lyr.name, i))                          
-        num_pts = int(len(points) / 3)                                                                                                                   
-                                                                                                                                                                
-        for local_tri in triangles:                                                                                                                                                                                                                                      
-            nverts.append(3)
-            verts.append(int(local_tri[0]))                                                                                                                              
-            verts.append(int(local_tri[1]))                                                                                                                              
-            verts.append(int(local_tri[2]))                                                                                                                              
-                                                                                                                                                                
-        mesh_sg.Define(len(triangles), num_pts, len(verts))                                                                                                      
+    def _create_mesh(self, ob, i, lyr, points, st, opacities, faces, mat, rman_sg_gpencil, rman_sg_material):
+        nverts = []
+        verts = []
+        mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-MESH-%d' % (lyr.name, i))
+        num_pts = int(len(points) / 3)
+
+        for face in faces:
+            nverts.append(len(face))
+            for idx in face:
+                verts.append(int(idx))
+
+        mesh_sg.Define(len(faces), num_pts, len(verts))                                                                                                      
         primvar = mesh_sg.GetPrimVars()                                                                                                                          
         primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, points.data, "vertex")                                                               
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, nverts, "uniform")                                                              
@@ -264,26 +324,31 @@ class RmanGPencilTranslator(RmanTranslator):
 
                 stroke_opacities = opacities[start_idx:end_idx]                                                                                                                                                                                                                                                
                 if has_fill:
-                    ## Not sure if this is needed. 
+                    if plane is not None:
+                        fill_pts, local_triangles = _tessellate_stroke_fill(stroke_pts, plane[0])
+                    else:
+                        fill_pts, local_triangles = None, None
 
-                    #if not is_cyclic:
-                    #    stroke_coords = [Vector(pos) for pos in stroke_pts]    
-                    #    stroke_coords.append(stroke_coords[0])
-                    #else:
-                    #    stroke_coords = [Vector(pos) for pos in stroke_pts]                                      
-                    #    if stroke_coords[0] != stroke_coords[-1]:
-                    #        stroke_coords.append(stroke_coords[0])
+                    if fill_pts is None or local_triangles is None:
+                        continue
 
-                    stroke_coords = [Vector(pos) for pos in stroke_pts]
-                    local_triangles = mathutils.geometry.tessellate_polygon([stroke_coords])
-                    if not local_triangles:
-                        continue         
-
-                    points_flat = np.ascontiguousarray(stroke_pts.ravel())                                                                                       
+                    points_flat = np.ascontiguousarray(fill_pts.ravel())
                     st = None
-                    if uv_coordinates is not None:                                                                                                               
-                        st = uv_coordinates[start_idx:end_idx].ravel()                                                                                           
-                    self._create_mesh(ob, i, lyr, points_flat, st, stroke_opacities,
+                    if uv_coordinates is not None:
+                        # CDT may add vertices; only original verts have UVs
+                        uv_slice = uv_coordinates[start_idx:end_idx]
+                        num_orig = end_idx - start_idx
+                        if len(fill_pts) > num_orig:
+                            pad = np.zeros((len(fill_pts) - num_orig, 2), dtype=np.float32)
+                            uv_slice = np.vstack([uv_slice, pad])
+                        st = uv_slice.ravel()
+                    # Extend opacities for any new intersection vertices
+                    if len(fill_pts) > len(stroke_opacities):
+                        pad = np.ones(len(fill_pts) - len(stroke_opacities), dtype=np.float32)
+                        fill_opacities = np.concatenate([stroke_opacities, pad])
+                    else:
+                        fill_opacities = stroke_opacities
+                    self._create_mesh(ob, i, lyr, points_flat, st, fill_opacities,
                                     local_triangles, mat, rman_sg_gpencil, rman_sg_material)   
                                                                                                                               
                 elif has_stroke:                                                                                                                                                                                                                                   
