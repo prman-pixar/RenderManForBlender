@@ -117,6 +117,7 @@ class RmanScene(object):
         self.obj_hash = dict()
         self.moving_objects = dict()
         self.rman_prototypes = dict()
+        self.rman_grease_pencils = list()
 
         self.motion_steps = set()
         self.main_camera = None
@@ -219,6 +220,7 @@ class RmanScene(object):
         self.motion_steps = set()
         self.moving_objects.clear()
         self.rman_prototypes.clear()
+        self.rman_grease_pencils.clear()
 
         self.main_camera = None
         self.render_default_light = False
@@ -762,6 +764,8 @@ class RmanScene(object):
         rman_sg_node.create_sg_attributes(ob)
         rman_sg_node.rman_type = rman_type
         self.rman_prototypes[proto_key] = rman_sg_node
+        if rman_type == "GREASEPENCIL":
+            self.rman_grease_pencils.append(rman_sg_node)
 
         # set deformation motion segments
         mb_deform_segs = -1
@@ -1287,14 +1291,6 @@ class RmanScene(object):
         world = self.bl_scene.world
 
         output = shadergraph_utils.find_node(world, 'RendermanDisplayfiltersOutputNode')
-        if not output:
-            # put in a default background color, using world color, then bail
-            if not self.world_df_node:
-                self.world_df_node = self.rman.SGManager.RixSGShader("DisplayFilter", "PxrBackgroundDisplayFilter", "__rman_world_df")
-            params = self.world_df_node.params
-            params.SetColor("backgroundColor", self.bl_scene.world.color[:3])
-            self.sg_scene.SetDisplayFilter([self.world_df_node])
-            return
 
         for bl_df_node in shadergraph_utils.find_displayfilter_nodes(world):
             if not bl_df_node.is_active:
@@ -1321,6 +1317,66 @@ class RmanScene(object):
             property_utils.property_group_to_rixparams(bl_df_node, rman_sg_node, rman_df_node, ob=world, force_write=self.is_xpu)
             display_filter_names.append(df_name)
             displayfilters_list.append(rman_df_node)
+
+        stylized_canvas_node = "PxrStylizedCanvas"
+        if self.is_xpu:
+            stylized_canvas_node = "PxrStylizedCanvasXPU"
+
+        for rman_gp in self.rman_grease_pencils:
+            blend_mode_map = {
+                'REGULAR': 'bg',
+                'MULTIPLY': 'multiply',
+                'HARDLIGHT': 'hardlight',
+                'DIVIDE': 'divide',
+                'SUBTRACT': 'linearburn',
+                'ADD': 'plus',
+            }
+
+            for i in range(0, len(rman_gp.layer_info)-1):
+                lyr_info = rman_gp.layer_info[i]
+                next_lyr_info = rman_gp.layer_info[i+1]
+                layer_idx = lyr_info["layer_idx"]
+                if i == 0:
+                    fg_aov = "%s_%s_%d" % (lyr_info["object"], lyr_info["name"], layer_idx)
+                    bg_aov = "%s_%s_%d" % (next_lyr_info["object"], next_lyr_info["name"], next_lyr_info["layer_idx"])
+                else:
+                    fg_aov = "Ci"
+                    bg_aov = "%s_%s_%d" % (next_lyr_info["object"], next_lyr_info["name"], next_lyr_info["layer_idx"])
+
+                df_name = "df_%s_%d" % (lyr_info["name"], i)
+                rman_df_node = self.rman.SGManager.RixSGShader("DisplayFilter", stylized_canvas_node, df_name)
+                params = rman_df_node.params
+                if self.is_xpu:
+                    params.SetString("FG_Layer", "aov")
+                    params.SetString("fg_canvas_aov_string", fg_aov)
+                    params.SetString("BG_Layer", "aov")
+                    params.SetString("bg_canvas_aov_string", bg_aov)                
+                    params.SetString("Comp_Mode", blend_mode_map[lyr_info["blend_mode"]])
+                    params.SetFloat("Mix", lyr_info["opacity"])
+                    params.SetString("Canvas_Aov_String_Output", "Ci")
+                    params.SetInteger("Ignore_Alpha_Switch", 0)
+                else:
+                    params.SetString("Layer", "aov")
+                    params.SetString("canvas_aov_string", fg_aov)
+                    params.SetString("BG_Layer", "aov")
+                    params.SetString("bg_canvas_aov_string", bg_aov)                
+                    params.SetString("Comp_Mode", blend_mode_map[lyr_info["blend_mode"]])
+                    params.SetFloat("Mix", lyr_info["opacity"])
+                    params.SetString("Canvas_Aov_String_Output", "Ci")
+                    params.SetInteger("Ignore_Alpha_Switch", 0)                    
+                
+                display_filter_names.append(df_name)
+                displayfilters_list.append(rman_df_node)
+
+        if not output:
+            # put in a default background color, using world color, then bail
+            if not self.world_df_node:
+                self.world_df_node = self.rman.SGManager.RixSGShader("DisplayFilter", "PxrBackgroundDisplayFilter", "__rman_world_df")
+            params = self.world_df_node.params
+            params.SetColor("backgroundColor", self.bl_scene.world.color[:3])
+            #self.sg_scene.SetDisplayFilter([self.world_df_node])
+            display_filter_names.append("__rman_world_df")
+            displayfilters_list.append(self.world_df_node)                    
 
         if len(display_filter_names) > 1:
             df_name = "rman_displayfilter_combiner"
@@ -1385,6 +1441,15 @@ class RmanScene(object):
 
         self.sg_scene.SetSampleFilter(samplefilters_list)
 
+    def _build_gp_display_channels(self):
+        channels = dict()
+        for rman_gp in self.rman_grease_pencils:
+            for lyr_info in rman_gp.layer_info:
+                chan_name = "%s_%s_%d" % (lyr_info["object"], lyr_info["name"], lyr_info["layer_idx"])
+                chan_type = "color"
+                channels[chan_name] = {"rman_type": chan_type, "source": "%s lpe:C<O.'%s'>" % (chan_type, chan_name)}
+        return channels           
+
     def _build_display_channels(self, dspys_dict):
         rm = self.bl_scene.renderman
         displaychannels = []
@@ -1423,6 +1488,19 @@ class RmanScene(object):
             if chan_statistics and chan_statistics != 'none':
                 displaychannel.params.SetString("statistics", chan_statistics)
             displaychannels.append(displaychannel)
+
+        for chan_name, info in self._build_gp_display_channels().items():
+            displaychannel = self.rman.SGManager.RixSGDisplayChannel(info["rman_type"], chan_name)
+            displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, info["source"])
+            displaychannels.append(displaychannel)           
+
+        for rman_gp in self.rman_grease_pencils:
+            for lyr_info in rman_gp.layer_info:
+                chan_name = "%s_%s_%d" % (lyr_info["object"], lyr_info["name"], lyr_info["layer_idx"])
+                chan_type = "color"
+                displaychannel = self.rman.SGManager.RixSGDisplayChannel(chan_type, chan_name)
+                displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, "%s lpe:C<O.'%s'>" % (chan_type, chan_name))
+                displaychannels.append(displaychannel)
 
         return displaychannels 
     

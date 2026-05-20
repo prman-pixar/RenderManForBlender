@@ -100,6 +100,10 @@ class PRMAN_MT_Viewport_Channel_Sel_Menu(Menu):
             layout.operator_context = 'EXEC_DEFAULT'
             op = layout.operator('renderman_viewport.channel_selector', text=chan_name)
             op.channel_name = chan_name
+        for chan_name, info in rman_render.rman_scene._build_gp_display_channels().items():
+            layout.operator_context = 'EXEC_DEFAULT'
+            op = layout.operator('renderman_viewport.channel_selector', text=chan_name)
+            op.channel_name = chan_name            
 
 class PRMAN_OT_Viewport_Integrators(bpy.types.Operator):
     bl_idname = "renderman_viewport.change_integrator"
@@ -846,8 +850,11 @@ def draw_rman_viewport_props(self, context):
                 # resolution mult
                 rman_icon = rfb_icons.get_icon('rman_vp_resolution')
                 row.menu('PRMAN_MT_Viewport_Res_Mult_Menu', text='', icon_value=rman_icon.icon_id)
-                # channel selection
-                row.menu('PRMAN_MT_Viewport_Channel_Sel_Menu', text='', icon='RENDERLAYERS')
+                
+            # channel selection
+            row.menu('PRMAN_MT_Viewport_Channel_Sel_Menu', text='', icon='RENDERLAYERS')
+
+            if rman_render.rman_context.is_viewport_rendering():                
 
                 # crop window
                 rman_icon = rfb_icons.get_icon('rman_vp_crop')

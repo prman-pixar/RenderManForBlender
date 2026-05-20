@@ -105,13 +105,16 @@ class RmanGPencilTranslator(RmanTranslator):
         return rman_sg_gpencil                                                                                                                                   
                                                                                                                                                                 
     def update(self, ob, rman_sg_gpencil):                                                                                                                       
-        for c in [rman_sg_gpencil.sg_node.GetChild(i) for i in range(0, rman_sg_gpencil.sg_node.GetNumChildren())]:
-            rman_sg_gpencil.sg_node.RemoveChild(c)                                                                                                               
-            self.rman_scene.sg_scene.DeleteDagNode(c)                                                                                                            
+        for child in [rman_sg_gpencil.sg_node.GetChild(i) for i in range(0, rman_sg_gpencil.sg_node.GetNumChildren())]:
+            for grandchild in [child.GetChild(i) for i in range(0, child.GetNumChildren())]:
+                child.RemoveChild(grandchild)
+                self.rman_scene.sg_scene.DeleteDagNode(grandchild)
+            rman_sg_gpencil.sg_node.RemoveChild(child)
+            self.rman_scene.sg_scene.DeleteDagNode(child)
         self._get_strokes_(ob, rman_sg_gpencil)                                                                                                                  
         return True  
     
-    def _create_boxes(self, ob, i, lyr, points, widths, opacities, normal, mat, rman_sg_gpencil, rman_sg_material):  
+    def _create_boxes(self, ob, i, lyr, points, widths, opacities, normal, mat, layer_sg, rman_sg_material):  
         pts = points.reshape(-1, 3)  
         nverts = []
         verts = []
@@ -154,9 +157,9 @@ class RmanGPencilTranslator(RmanTranslator):
         mesh_sg.SetPrimVars(primvar)                                                                                                                             
         if rman_sg_material:
             scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)
-        rman_sg_gpencil.sg_node.AddChild(mesh_sg)     
+        layer_sg.AddChild(mesh_sg)     
                                                                                                                                                             
-    def _create_dots(self, ob, i, lyr, points, widths, opacities, mat, rman_sg_gpencil, rman_sg_material):                                            
+    def _create_dots(self, ob, i, lyr, points, widths, opacities, mat, layer_sg, rman_sg_material):                                            
         num_pts = int(len(points) / 3)                                                                       
                                                                                                                                                                                                                                                                                         
         points_sg = self.rman_scene.sg_scene.CreatePoints("%s-DOTS-%d" % (lyr.name, i))
@@ -169,9 +172,9 @@ class RmanGPencilTranslator(RmanTranslator):
         points_sg.SetPrimVars(primvar)                                                                                                                           
         if rman_sg_material:                                                                                                                                     
             scenegraph_utils.set_material(points_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                                            
-        rman_sg_gpencil.sg_node.AddChild(points_sg)                                                                                                              
+        layer_sg.AddChild(points_sg)                                                                                                              
                                                                                                                                                                 
-    def _create_mesh(self, ob, i, lyr, points, st, opacities, faces, mat, rman_sg_gpencil, rman_sg_material):
+    def _create_mesh(self, ob, i, lyr, points, st, opacities, faces, mat, layer_sg, rman_sg_material):
         nverts = []
         verts = []
         mesh_sg = self.rman_scene.sg_scene.CreateMesh('%s-MESH-%d' % (lyr.name, i))
@@ -194,9 +197,9 @@ class RmanGPencilTranslator(RmanTranslator):
         mesh_sg.SetPrimVars(primvar)                                                                                                                             
         if rman_sg_material:
             scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
-        rman_sg_gpencil.sg_node.AddChild(mesh_sg)                                                                                                                
+        layer_sg.AddChild(mesh_sg)                                                                                                                
                                                                                                                                                                 
-    def _create_curve(self, ob, i, lyr, mat, points, widths, opacities, rman_sg_material, rman_sg_gpencil):                                                                 
+    def _create_curve(self, ob, i, lyr, mat, points, widths, opacities, rman_sg_material, layer_sg):                                                                 
         pts = points.reshape(-1, 3)
         pts = np.concatenate([pts[:1], pts, pts[-1:]])                                                                                                           
         widths = np.concatenate([widths[:1], widths, widths[-1:]])
@@ -219,7 +222,7 @@ class RmanGPencilTranslator(RmanTranslator):
                 scenegraph_utils.set_material(curves_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
             else:
                 scenegraph_utils.set_material(curves_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                      
-        rman_sg_gpencil.sg_node.AddChild(curves_sg)                                                                                                              
+        layer_sg.AddChild(curves_sg)                                                                                                              
                                                                                                                                                                 
     def _get_strokes_(self, ob, rman_sg_gpencil):
         gp_ob = ob.data
@@ -235,6 +238,7 @@ class RmanGPencilTranslator(RmanTranslator):
         else:
             view_ref = None
 
+        visible_lyr_idx = 0
         for layer_idx, lyr in enumerate(gp_ob.layers):                                                                                                           
             if lyr.hide:                                                                                                                                         
                 continue                                                                                                                                         
@@ -278,6 +282,22 @@ class RmanGPencilTranslator(RmanTranslator):
                 uv_attr.data.foreach_get('vector', uv_coordinates)
                 uv_coordinates = uv_coordinates.reshape(-1, 2)                                                                                                   
 
+            lpe_lyr_name = "%s_%s_%d" % (ob.name, lyr.name, visible_lyr_idx)
+            layer_sg = self.rman_scene.sg_scene.CreateGroup(lpe_lyr_name)
+            attrs = layer_sg.GetAttributes()
+            attrs.SetString("identifier:lpegroup", lpe_lyr_name)
+            layer_sg.SetAttributes(attrs)
+
+            rman_sg_gpencil.sg_node.AddChild(layer_sg)
+            rman_sg_gpencil.layer_groups.append(layer_sg)
+            rman_sg_gpencil.layer_info.append({
+                "layer_idx": visible_lyr_idx, 
+                "name": lyr.name, 
+                "object": ob.name,
+                "blend_mode": lyr.blend_mode, 
+                "opacity": lyr.opacity
+            })
+            visible_lyr_idx += 1
             for i in range(num_curves):
                 start_idx = curve_offsets[i]
                 end_idx = curve_offsets[i + 1]
@@ -350,7 +370,7 @@ class RmanGPencilTranslator(RmanTranslator):
                     else:
                         fill_opacities = stroke_opacities
                     self._create_mesh(ob, i, lyr, points_flat, st, fill_opacities,
-                                    local_triangles, mat, rman_sg_gpencil, rman_sg_material)   
+                                    local_triangles, mat, layer_sg, rman_sg_material)   
                                                                                                                               
                 elif has_stroke:                                                                                                                                                                                                                                   
                     points = np.ascontiguousarray(stroke_pts.ravel())
@@ -358,18 +378,18 @@ class RmanGPencilTranslator(RmanTranslator):
                     if gp_mode == 'BOX':
                         if plane is not None:
                             self._create_boxes(ob, i, lyr, points, widths, stroke_opacities, normal_vec, mat,
-                                            rman_sg_gpencil, rman_sg_material)
+                                            layer_sg, rman_sg_material)
                         else:
                             widths = widths * 2.0
                             self._create_dots(ob, i, lyr, points, widths, stroke_opacities, mat,                                                                                     
-                                            rman_sg_gpencil, rman_sg_material)
+                                            layer_sg, rman_sg_material)
 
                     elif gp_mode == 'DOTS' or int(len(points)/3) < 2:
                         widths = widths * 2.0
                         self._create_dots(ob, i, lyr, points, widths, stroke_opacities, mat,                                                                                     
-                                        rman_sg_gpencil, rman_sg_material)
+                                        layer_sg, rman_sg_material)
                        
                     else: 
                         widths = widths * 2.0
                         self._create_curve(ob, i, lyr, mat, points, widths, stroke_opacities,
-                                        rman_sg_material, rman_sg_gpencil)                        
+                                        rman_sg_material, layer_sg)                        
