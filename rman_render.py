@@ -647,6 +647,8 @@ class BlRenderResultHelper:
         if denoised_passes is None:
             return
         for i, dspy_nm in enumerate(denoised_passes.keys()):
+            if i not in self.bl_image_rps:
+                continue
             rp = self.bl_image_rps[i]
             denoised_image = denoised_passes[dspy_nm]
             if denoised_image is None:
@@ -1069,7 +1071,7 @@ class RmanRender(object):
             width = int(render.resolution_x * image_scale)
             height = int(render.resolution_y * image_scale)   
 
-            if self.use_qn:
+            if self.use_qn and is_render_into_blender:
                 self.rman_denoiser.set_device(rm.blender_denoiser_device)
                 if self.bl_rr_helper:
                     self.rman_denoiser.bootstrap(self.bl_rr_helper.width, self.bl_rr_helper.height, rm.ai_denoiser_asymmetry, rm.blender_denoiser_use_color_pass)
