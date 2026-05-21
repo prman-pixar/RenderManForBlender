@@ -103,12 +103,13 @@
         {
             "panel": "RENDER_PT_renderman_render",
             "page": "Display",
-            "name": "blender_denoiser_use_gpu",
-            "label": "Use GPU",
-            "type": "int",
-            "widget": "checkbox",
-            "default": 0,
-            "help": "Use the GPU for denoising. Requires an Nvidia GPU.",
+            "name": "blender_denoiser_device",
+            "label": "Device",
+            "type": "string",
+            "default": "CPU",
+            "widget": "mapper",
+            "options": "CPU:CPU|GPU:GPU",
+            "help": "Which device to use for denoising. GPU requires an Nvidia card.",
             "conditionalVisOps": {
                 "conditionalVis1Path": "render_into",
                 "conditionalVis2Op": "equalTo",
@@ -442,6 +443,24 @@
             "bl_prop_options": "",
             "options": "None:0|RenderMan Denoiser:1|Optix:2"         
         },   
+        {
+            "panel": "RENDER_PT_renderman_render",
+            "page": "IPR",
+            "name": "blender_ipr_aidenoiser_device",
+            "label": "Device",
+            "type": "string",
+            "default": "CPU",
+            "widget": "mapper",
+            "options": "CPU:CPU|GPU:GPU",
+            "help": "Which device to use for denoising. GPU requires an Nvidia card.",            
+            "update_function_name": "update_blender_ipr_aidenoiser_device",
+            "update_function": "def update_blender_ipr_aidenoiser_device(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
+            "conditionalVisOps": {
+                "conditionalVisOp": "equalTo",
+                "conditionalVisPath": "blender_ipr_denoiser",
+                "conditionalVisValue": "1"
+            }              
+        },        
         {
             "panel": "RENDER_PT_renderman_render",
             "page": "IPR",

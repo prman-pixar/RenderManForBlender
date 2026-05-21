@@ -245,6 +245,7 @@ def _get_quicklynoiseless_params(rman_scene):
     else:
         qn_passthru = envconfig().get_qn_dspy('socket')
     param_list.SetString('dspyDSOPath', qn_passthru)
+    param_list.SetString('device', rm.blender_ipr_aidenoiser_device)
     param_list.SetInteger('cheapPass', int(rm.blender_ipr_aidenoiser_cheapFirstPass))
     param_list.SetInteger('minSamples', rm.blender_ipr_aidenoiser_minSamples)
     param_list.SetInteger('interval', rm.blender_ipr_aidenoiser_interval)

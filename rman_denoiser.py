@@ -15,11 +15,16 @@ class RmanDenoiser:
         self.height = -1
         self.asymmetry = 0.0
         self.use_color_pass = False
+        self.device = "CPU"
         self.useGPU = False
         self.gpu_bootstrap_thread = None
 
         # Denoiser
         self.denoiser = None
+
+    def set_device(self, device):
+        self.device = device
+        self.useGPU = (self.device == "GPU")
 
     def set_use_gpu(self, useGPU):
         self.useGPU = useGPU

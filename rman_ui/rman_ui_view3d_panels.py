@@ -86,6 +86,8 @@ class PRMAN_PT_Renderman_UI_Panel(bpy.types.Panel, _RManPanelHeader):
                 row.prop(rm, 'blender_ipr_denoiser')
                 if rm.blender_ipr_denoiser == display_utils.RFB_DENOISER_AI:
                     row = box.row(align=True)
+                    row.prop(rm, 'blender_ipr_aidenoiser_device')                    
+                    row = box.row(align=True)
                     row.prop(rm, 'blender_ipr_aidenoiser_cheapFirstPass')
                     row = box.row(align=True)
                     row.prop(rm, 'blender_ipr_aidenoiser_minSamples')
