@@ -285,6 +285,8 @@ def update_texture(node, ob=None, check_exists=False, is_library=False):
                 continue
 
         fpath = bl_prop_info.prop
+        if not fpath:
+            continue
 
         ## FIXME: remove once PxrStylized shaders can handle this
         if fpath.startswith('!!! Full path to'):

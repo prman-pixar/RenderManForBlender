@@ -100,17 +100,17 @@ __RENDERMAN_TYPES_SOCKETS__ = [
     ),     
     ('vector', 'Vector', NodeSocketVector, (.25, .25, .75, 1.0), False,
         {
-            'default_value':FloatVectorProperty(size=3, subtype="EULER", update=update_func),
+            'default_value':FloatVectorProperty(size=3, subtype="XYZ", update=update_func),
         }
     ),      
     ('normal', 'Normal', NodeSocketVector, (.25, .25, .75, 1.0), False,
         {
-            'default_value':FloatVectorProperty(size=3, subtype="EULER", update=update_func),
+            'default_value':FloatVectorProperty(size=3, subtype="XYZ", update=update_func),
         }
     ), 
     ('point', 'Point', NodeSocketVector, (.25, .25, .75, 1.0), False,
         {
-            'default_value':FloatVectorProperty(size=3, subtype="EULER", update=update_func),
+            'default_value':FloatVectorProperty(size=3, subtype="XYZ", update=update_func),
         }
     ),     
     ('light', 'Light', NodeSocketShader, (0.25, 1.0, 0.25, 1.0), True,
@@ -199,17 +199,17 @@ __RENDERMAN_TYPES_SOCKET_INTERFACES__ =[
     ),      
     ('vector', 'Vector', NodeSocketInterfaceVector, (.25, .25, .75, 1.0), False,
         {
-            'default_value': FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+            'default_value': FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
         }
     ),         
     ('normal', 'Normal', NodeSocketInterfaceVector, (.25, .25, .75, 1.0), False,
         {
-            'default_value': FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+            'default_value': FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
         }
     ),       
     ('point', 'Point', NodeSocketInterfaceVector, (.25, .25, .75, 1.0), False,
         {
-            'default_value': FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+            'default_value': FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
         }
     ),             
     ('light', 'Light', NodeSocketInterfaceShader, (0.25, 1.0, 0.25, 1.0), True,
@@ -354,14 +354,53 @@ class RendermanSocketInterface:
     def from_socket(self, node, socket):
         if socket is None:
             return
-        if type(self) == type(socket):
+        if node is None:
+            return
+        if node.bl_idname in __CYCLES_GROUP_NODES__:
+            query_node = node
+            active_node = getattr(bpy.context, 'active_node', None)
+            if active_node:
+                # this should be the node that we're trying
+                # to make a group node out of
+                query_node = active_node
+            if self.name in query_node.outputs:
+                return
+            prop_meta = getattr(query_node, 'prop_meta', {})
+            renderman_type = 'float'
+            connectable = True
+            socket_renderman_type = 'float'
+            if self.name in prop_meta:
+                renderman_type = self.renderman_type
+                connectable = not prop_meta[self.name].get('__noconnection', False)
+                socket_renderman_type = prop_meta[self.name]['renderman_type']
+            
+            if renderman_type != socket_renderman_type:
+                return
+            
+            if not connectable:
+                return
+
+            if hasattr(self, 'default_value'):  
+                val = getattr(query_node, self.name)
+                if renderman_type == 'color':
+                    val = (val[0], val[1], val[2], 1.0)
+                    self.default_value = val
+                else:
+                    self.default_value = val
+
+            # use label name if available
+            # we don't have a way to override the draw method on group nodes
+            self.name = prop_meta[self.name].get('label', self.name)
+              
+        else:
             if hasattr(self, 'default_value'):             
-                self.default_value = socket.get_value(node)
-            if hasattr(self, 'struct_name'):
-                self.struct_name = socket.struct_name         
-            if hasattr(self, 'is_texture'):
-                self.is_texture = socket.is_texture
-            self.name = socket.name
+                self.default_value = socket.get_value(node)           
+            self.name = socket.name                 
+
+        if hasattr(self, 'struct_name'):
+            self.struct_name = socket.struct_name         
+        if hasattr(self, 'is_texture'):
+            self.is_texture = socket.is_texture    
 
     def init_socket(self, node, socket, data_path):
         if socket is None:
@@ -544,7 +583,7 @@ class RendermanNodeSocketVector(NodeSocketVector, RendermanSocket):
     is_array: BoolProperty(default=False)
     array_elem: IntProperty(default=-1)
     array_size: IntProperty(default=-1)
-    default_value: FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+    default_value: FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
         
     @classmethod
     def draw_color_simple(cls):
@@ -561,7 +600,7 @@ class RendermanNodeSocketNormal(NodeSocketVector, RendermanSocket):
     is_array: BoolProperty(default=False)
     array_elem: IntProperty(default=-1)
     array_size: IntProperty(default=-1)
-    default_value: FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+    default_value: FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
         
     @classmethod
     def draw_color_simple(cls):
@@ -578,7 +617,7 @@ class RendermanNodeSocketPoint(NodeSocketVector, RendermanSocket):
     is_array: BoolProperty(default=False)
     array_elem: IntProperty(default=-1)
     array_size: IntProperty(default=-1)
-    default_value: FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+    default_value: FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
         
     @classmethod
     def draw_color_simple(cls):
@@ -727,81 +766,97 @@ class RendermanNodeSocketInterfaceFloat(NodeSocketInterfaceFloat, RendermanSocke
     bl_socket_idname = 'RendermanNodeSocketFloat'
 
     default_value: bpy.props.FloatProperty(default=1.0, update=update_func)
+    renderman_type: StringProperty(default='float')
 
 class RendermanNodeSocketInterfaceInt(NodeSocketInterfaceFloat, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketInt'
 
     default_value: bpy.props.IntProperty(default=0, update=update_func)
+    renderman_type: StringProperty(default='int')
 
 class RendermanNodeSocketInterfaceStruct(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketStruct'
 
     default_value: bpy.props.StringProperty(default='')
     struct_name: bpy.props.StringProperty(default='')
+    renderman_type: StringProperty(default='struct')
 
 class RendermanNodeSocketInterfaceVStruct(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketVStruct'
 
     default_value: bpy.props.StringProperty(default='')
+    renderman_type: StringProperty(default='vstruct')
 
 class RendermanNodeSocketInterfaceColor(NodeSocketInterfaceColor, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketColor'
 
     default_value: bpy.props.FloatVectorProperty(size=4, subtype="COLOR", update=update_func)
+    renderman_type: StringProperty(default='color')
 
 class RendermanNodeSocketInterfaceVector(NodeSocketInterfaceVector, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketVector'
 
-    default_value: bpy.props.FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+    default_value: bpy.props.FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
+    renderman_type: StringProperty(default='vector')
 class RendermanNodeSocketInterfaceNormal(NodeSocketInterfaceVector, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketNormal'
 
-    default_value: bpy.props.FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+    default_value: bpy.props.FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
+    renderman_type: StringProperty(default='normal')
 
 class RendermanNodeSocketInterfacePoint(NodeSocketInterfaceVector, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketPoint'
 
-    default_value: bpy.props.FloatVectorProperty(size=3, subtype="EULER", update=update_func)
+    default_value: bpy.props.FloatVectorProperty(size=3, subtype="XYZ", update=update_func)
+    renderman_type: StringProperty(default='point')
 
 class RendermanNodeSocketInterfaceLight(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketLight'
 
     default_value: bpy.props.StringProperty(default='')
+    renderman_type: StringProperty(default='light')
 
 class RendermanNodeSocketInterfaceLightFilter(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketLightFilter'
 
-    default_value: bpy.props.StringProperty(default='')    
+    default_value: bpy.props.StringProperty(default='')
+    renderman_type: StringProperty(default='lightfilter')    
 
 class RendermanNodeSocketInterfaceSampleFilter(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketSampleFilter'
 
     default_value: bpy.props.StringProperty(default='')  
+    renderman_type: StringProperty(default='samplefilter')
 
 class RendermanNodeSocketInterfaceDisplayFilter(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketDisplayFilter'
 
     default_value: bpy.props.StringProperty(default='')      
+    renderman_type: StringProperty(default='displayfilter')
 
 class RendermanNodeSocketInterfaceIntegrator(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketIntegrator'
 
     default_value: bpy.props.StringProperty(default='') 
+    renderman_type: StringProperty(default='integrator')
 
 class RendermanNodeSocketInterfaceProjection(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketProjection'
 
-    default_value: bpy.props.StringProperty(default='')         
+    default_value: bpy.props.StringProperty(default='')     
+    renderman_type: StringProperty(default='projection')    
 
 class RendermanNodeSocketInterfaceBxdf(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketBxdf'
 
     default_value: bpy.props.StringProperty(default='')
+    renderman_type: StringProperty(default='bxdf')
 
 class RendermanNodeSocketInterfaceDisplacement(NodeSocketInterfaceShader, RendermanSocketInterface):
     bl_socket_idname = 'RendermanNodeSocketDisplacement'
 
     default_value: bpy.props.StringProperty(default='')
+    renderman_type: StringProperty(default='displacement')
 
 def register():
     from ..rfb_utils import register_utils

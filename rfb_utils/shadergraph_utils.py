@@ -929,13 +929,32 @@ def has_stylized_pattern_node(ob, node=None):
                         to_socket = node.inputs[nm]                    
                         from_node = to_socket.links[0].from_node
                         if from_node.bl_label in RMAN_STYLIZED_PATTERNS:
-                            return from_node                                                     
+                            return from_node 
+                        elif from_node.bl_idname == 'ShaderNodeGroup':
+                            ng = from_node.node_tree
+                            group_output = next((n for n in ng.nodes if n.bl_idname == 'NodeGroupOutput'),
+                                    None)
+                            if group_output:
+                                for o in group_output.inputs:
+                                    if o.is_linked:
+                                        if o.links[0].from_node.bl_label in RMAN_STYLIZED_PATTERNS:
+                                            return o.links[0].from_node
+                                                                            
 
-            elif node.inputs[prop_name].is_linked: 
+            elif prop_name in node.inputs and node.inputs[prop_name].is_linked: 
                 to_socket = node.inputs[prop_name]                    
                 from_node = to_socket.links[0].from_node
                 if from_node.bl_label in RMAN_STYLIZED_PATTERNS:
-                    return from_node        
+                    return from_node  
+                elif from_node.bl_idname == 'ShaderNodeGroup':
+                    ng = from_node.node_tree
+                    group_output = next((n for n in ng.nodes if n.bl_idname == 'NodeGroupOutput'),
+                            None)
+                    if group_output:
+                        for o in group_output.inputs:
+                            if o.is_linked:
+                                if o.links[0].from_node.bl_label in RMAN_STYLIZED_PATTERNS:
+                                    return o.links[0].from_node
 
     return False
 
