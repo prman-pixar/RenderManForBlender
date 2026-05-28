@@ -215,6 +215,7 @@ class RmanGPencilTranslator(RmanTranslator):
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, vertsArray, "uniform")                                                          
         primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")
         primvar.SetFloatDetail("stroke_opacity", opacities.data, "vertex")
+        primvar.SetIntegerDetail("id", i, "constant")
         super().export_object_primvars(ob, primvar)                                                                                                              
         curves_sg.SetPrimVars(primvar)                                                                                                                           
         if rman_sg_material:
