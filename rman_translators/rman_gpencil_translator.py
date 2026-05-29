@@ -199,8 +199,12 @@ class RmanGPencilTranslator(RmanTranslator):
             scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
         layer_sg.AddChild(mesh_sg)                                                                                                                
                                                                                                                                                                 
-    def _create_curve(self, ob, i, lyr, mat, points, widths, opacities, rman_sg_material, layer_sg):                                                                 
+    def _create_curve(self, ob, i, lyr, mat, points, widths, opacities, normal_vec, rman_sg_material, layer_sg):                                                                 
         pts = points.reshape(-1, 3)
+        diffs = np.diff(pts, axis=0)
+        segment_lengths = np.linalg.norm(diffs, axis=1)
+        curve_length = np.sum(segment_lengths)
+
         pts = np.concatenate([pts[:1], pts, pts[-1:]])                                                                                                           
         widths = np.concatenate([widths[:1], widths, widths[-1:]])
         opacities = np.concatenate([opacities[:1], opacities, opacities[-1:]])
@@ -215,7 +219,10 @@ class RmanGPencilTranslator(RmanTranslator):
         primvar.SetIntegerDetail(self.rman_scene.rman.Tokens.Rix.k_Ri_nvertices, vertsArray, "uniform")                                                          
         primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, widths.data, "vertex")
         primvar.SetFloatDetail("stroke_opacity", opacities.data, "vertex")
-        primvar.SetIntegerDetail("id", i, "constant")
+        primvar.SetIntegerDetail("cruveID", i, "constant")
+        primvar.SetFloatDetail("curveLength", float(curve_length), "constant")
+        if normal_vec is not None:    
+            primvar.SetNormalDetail("N", normal_vec.data, "constant")
         super().export_object_primvars(ob, primvar)                                                                                                              
         curves_sg.SetPrimVars(primvar)                                                                                                                           
         if rman_sg_material:
@@ -311,6 +318,7 @@ class RmanGPencilTranslator(RmanTranslator):
                 stroke_pts_raw = (np.hstack([stroke_pts_raw, ones]) @ world_mat.T)[:, :3]
 
                 plane = _compute_stroke_plane(stroke_pts_raw)
+                normal_vec = None
                 if plane is not None:
                     normal_vec = np.array(plane[0], dtype=np.float32)
 
@@ -393,4 +401,4 @@ class RmanGPencilTranslator(RmanTranslator):
                     else: 
                         widths = widths * 2.0
                         self._create_curve(ob, i, lyr, mat, points, widths, stroke_opacities,
-                                        rman_sg_material, layer_sg)                        
+                                        normal_vec, rman_sg_material, layer_sg)                        
