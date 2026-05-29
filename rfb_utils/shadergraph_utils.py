@@ -1183,10 +1183,9 @@ def _convert_grease_pencil_fill_checker(mat, nt, output):
     nt.links.new(checker.outputs[0], bxdf.inputs[0])
     nt.links.new(mix.outputs[0], bxdf.inputs[1])
 
-def convert_grease_pencil_mat(mat, nt, output):
+def convert_grease_pencil_mat(mat, gp_mat, nt, output):
     from .. import rman_bl_nodes
 
-    gp_mat = mat.grease_pencil
     if gp_mat.show_stroke:
         stroke_style = gp_mat.stroke_style
         if stroke_style == 'TEXTURE':

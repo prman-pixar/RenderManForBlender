@@ -75,9 +75,12 @@ class RmanMaterialTranslator(RmanTranslator):
 
         handle = string_utils.sanitize_node_name(rman_sg_material.db_name)
         if mat.grease_pencil:
-            if not mat.node_tree or not shadergraph_utils.is_renderman_nodetree(mat):
+            if rm.rman_material_override:
+                mat = rm.rman_material_override
+            elif not mat.node_tree or not shadergraph_utils.is_renderman_nodetree(mat):
                 self.export_shader_grease_pencil(mat, rman_sg_material, handle=handle)
                 return
+            
 
         if mat.node_tree:
             succeed = self.export_shader_nodetree(mat, rman_sg_material, handle=handle)
