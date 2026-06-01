@@ -213,9 +213,9 @@ class SHADING_OT_add_renderman_nodetree(bpy.types.Operator):
         # nt = bpy.data.node_groups.new(idblock.name,
         #                              type='RendermanPatternGraph')
         #nt.use_fake_user = True
-        is_grease_pencil = (idblock.is_grease_pencil is not None)
+        is_grease_pencil = (idblock.grease_pencil is not None) if idtype == "material" else False
         gp_mat = None
-        if idtype == "material" and is_grease_pencil:
+        if is_grease_pencil:
             mat = bpy.data.materials.new("rman_" + idblock.name)
             idblock.renderman.rman_material_override = mat
             gp_mat = idblock.grease_pencil
