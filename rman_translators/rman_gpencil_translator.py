@@ -156,7 +156,10 @@ class RmanGPencilTranslator(RmanTranslator):
         super().export_object_primvars(ob, primvar)                                                                                                              
         mesh_sg.SetPrimVars(primvar)                                                                                                                             
         if rman_sg_material:
-            scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)
+            if mat.renderman.rman_material_override:
+                scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_node, rman_sg_material, mat=mat, ob=ob)
+            else:
+                scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)
         layer_sg.AddChild(mesh_sg)     
                                                                                                                                                             
     def _create_dots(self, ob, i, lyr, points, widths, opacities, mat, layer_sg, rman_sg_material):                                            
@@ -170,8 +173,11 @@ class RmanGPencilTranslator(RmanTranslator):
         primvar.SetFloatDetail("stroke_opacity", opacities.data, "vertex")
         super().export_object_primvars(ob, primvar)                                                                                                              
         points_sg.SetPrimVars(primvar)                                                                                                                           
-        if rman_sg_material:                                                                                                                                     
-            scenegraph_utils.set_material(points_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                                            
+        if rman_sg_material: 
+            if mat.renderman.rman_material_override:
+                scenegraph_utils.set_material(points_sg, rman_sg_material.sg_node, rman_sg_material, mat=mat, ob=ob)
+            else:
+                scenegraph_utils.set_material(points_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)
         layer_sg.AddChild(points_sg)                                                                                                              
                                                                                                                                                                 
     def _create_mesh(self, ob, i, lyr, points, st, opacities, faces, mat, layer_sg, rman_sg_material):
@@ -196,7 +202,10 @@ class RmanGPencilTranslator(RmanTranslator):
         super().export_object_primvars(ob, primvar)                                                                                                              
         mesh_sg.SetPrimVars(primvar)                                                                                                                             
         if rman_sg_material:
-            scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
+            if mat.renderman.rman_material_override:
+                scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_node, rman_sg_material, mat=mat, ob=ob)
+            else:
+                scenegraph_utils.set_material(mesh_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
         layer_sg.AddChild(mesh_sg)                                                                                                                
                                                                                                                                                                 
     def _create_curve(self, ob, i, lyr, mat, points, widths, opacities, normal_vec, rman_sg_material, layer_sg):                                                                 
@@ -226,7 +235,9 @@ class RmanGPencilTranslator(RmanTranslator):
         super().export_object_primvars(ob, primvar)                                                                                                              
         curves_sg.SetPrimVars(primvar)                                                                                                                           
         if rman_sg_material:
-            if mat.grease_pencil.show_fill:                                                                                                                                 
+            if mat.renderman.rman_material_override:
+                scenegraph_utils.set_material(curves_sg, rman_sg_material.sg_node, rman_sg_material, mat=mat, ob=ob)
+            elif mat.grease_pencil.show_fill:                                                                                                                                 
                 scenegraph_utils.set_material(curves_sg, rman_sg_material.sg_fill_mat, rman_sg_material, mat=mat, ob=ob)
             else:
                 scenegraph_utils.set_material(curves_sg, rman_sg_material.sg_stroke_mat, rman_sg_material, mat=mat, ob=ob)                      

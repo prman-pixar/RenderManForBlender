@@ -596,7 +596,11 @@ class RmanScene(object):
                 rman_sg_group.rman_sg_particle_group_node = rman_sg_node.rman_sg_particle_group_node
 
         # Attach any material overrides
-        if is_empty_instancer or instance_parent:
+        if rman_type == "GREASEPENCIL":
+            # we don't need to attach materials for grease pencils
+            # this is already done for us in the translator
+            pass
+        elif is_empty_instancer or instance_parent:
             if instance_parent.renderman.rman_material_override:
                 rman_sg_group.sg_node.SetMaterial(None)
             else:
