@@ -354,12 +354,12 @@ def start_cmd_server():
 def draw_threading_func(db):
     refresh_rate = get_pref('rman_viewport_refresh_rate', default=0.01)
     if db.bl_viewport.shading.type != 'RENDERED':
-        db.del_bl_engine()
+        db.del_bl_engine(stop_render=True)
         return
     if db.rman_context.is_canceled_state():
         # if we are canceled, change viewport back to SOLID
         db.bl_viewport.shading.type = 'SOLID'
-        db.del_bl_engine()
+        db.del_bl_engine(stop_render=True)
         return 
     if db.xpu_slow_mode:
         if db.has_buffer_updated():
@@ -372,7 +372,7 @@ def draw_threading_func(db):
                 # that there are no more view_3d areas that are shading. Try to
                 # stop IPR.
                 #rfb_log().debug("Error calling tag_redraw (%s). Aborting..." % str(e))
-                db.del_bl_engine()
+                db.del_bl_engine(stop_render=True)
                 return      
         return refresh_rate      
     return 0.01
@@ -797,13 +797,14 @@ class RmanRender(object):
         self.rictl.PRManRenderEnd()
         self.stats_mgr.stats_remove_session()        
 
-    def del_bl_engine(self):
+    def del_bl_engine(self, stop_render=False):
         if not self.bl_engine:
             return
         if not self.deleting_bl_engine.acquire(timeout=2.0):
             return
         self.bl_engine = None
-        if self.rman_context.is_render_running():
+        if stop_render and self.rman_context.is_render_running():
+            print("STOP")
             self.stop_render(stop_draw_thread=True)            
         self.deleting_bl_engine.release()
         
