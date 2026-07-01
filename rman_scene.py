@@ -812,28 +812,6 @@ class RmanScene(object):
         if len(ob.particle_systems) > 0:
             # Deal with any particles now.
             self.export_data_block_particles(proto_key, ob, rman_sg_node)
-            subframes = []
-            if self.do_motion_blur:
-                subframes = scene_utils._get_subframes_(2, self.bl_scene)
-                self.motion_steps.update(subframes)
-
-            particles_group_db = ''
-            rman_sg_node.rman_sg_particle_group_node = self.rman_translators['GROUP'].export(None, particles_group_db)
-
-            psys_translator = self.rman_translators['PARTICLES']
-            for psys in ob.particle_systems:
-                psys_db_name = '%s' % psys.name
-                rman_sg_particles = psys_translator.export(ob, psys, psys_db_name)
-                if not rman_sg_particles:
-                    continue
-
-                psys_translator.set_motion_steps(rman_sg_particles, subframes)
-                psys_translator.update(ob, psys, rman_sg_particles)
-
-                ob_psys = self.rman_particles.get(proto_key, dict())
-                ob_psys[psys.settings.original] = rman_sg_particles
-                self.rman_particles[proto_key] = ob_psys
-                rman_sg_node.rman_sg_particle_group_node.sg_node.AddChild(rman_sg_particles.sg_node)
 
         if rman_type == 'EMPTY':
             self._export_hidden_instance(ob, rman_sg_node)
