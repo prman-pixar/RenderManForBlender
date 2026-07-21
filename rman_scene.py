@@ -1397,6 +1397,7 @@ class RmanScene(object):
             display_filter_names.append(df_name)
             displayfilters_list.append(rman_df_node)
 
+        '''
         stylized_canvas_node = "PxrStylizedCanvas"
         if self.is_xpu:
             stylized_canvas_node = "PxrStylizedCanvasXPU"
@@ -1446,6 +1447,7 @@ class RmanScene(object):
                 
                 display_filter_names.append(df_name)
                 displayfilters_list.append(rman_df_node)
+        '''                
 
         if not output:
             # put in a default background color, using world color, then bail

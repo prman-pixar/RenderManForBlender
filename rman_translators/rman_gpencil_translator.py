@@ -96,7 +96,7 @@ class RmanGPencilTranslator(RmanTranslator):
                                                                                                                                                                 
     def __init__(self, rman_scene):                                                                          
         super().__init__(rman_scene)
-        self.bl_type = 'GREASESPENCIL'
+        self.bl_type = 'GREASEPENCIL'
                                                                                                                                                                 
     def export(self, ob, db_name):                                                                                                                               
         prim_type = object_utils._detect_primitive_(ob)                                                                                                          
