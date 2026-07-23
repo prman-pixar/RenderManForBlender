@@ -15,72 +15,37 @@ class RmanDenoiser:
         self.height = -1
         self.asymmetry = 0.0
         self.use_color_pass = False
-        self.device = "CPU"
-        self.useGPU = False
         self.gpu_bootstrap_thread = None
 
         # Denoiser
         self.denoiser = None
-
-    def set_device(self, device):
-        self.device = device
-        self.useGPU = (self.device == "GPU")
-
-    def set_use_gpu(self, useGPU):
-        self.useGPU = useGPU
         
-    def boostrap_gpu(self, qn):
-        se = qn.SourceEncoder(2)
-        model = os.path.join(envconfig().rmantree, "lib", "denoise", "trt", "w1-sym-gen4-float16")
-        self.denoiser = qn.Denoiser(model, self.height, self.width, se)
-        self.denoiser.freeMemory()        
-
     def bootstrap(self, width, height, asymmetry, use_color_pass):
         qn = None
 
-        if self.useGPU:
-            try:
-                import QuicklyNoiselessTRT as qn
-            except ImportError as e:
-                rfb_log().error("Cannot import QuicklyNoiselessTRT module: %s" % str(e))
-                # fallback/try CPU quicklynoiseless
-                try:
-                    import QuicklyNoiseless as qn
-                    self.useGPU = False
-                except ImportError as e:
-                    rfb_log().error("Cannot import QuicklyNoiseless module: %s" % str(e))
-                    self.denoiser = None
-                    return             
-        else:
-            try:
-                import QuicklyNoiseless as qn
-            except ImportError as e:
-                rfb_log().error("Cannot import QuicklyNoiseless module: %s" % str(e))
-                self.denoiser = None
-                return             
+        try:
+            import QuicklyNoiseless as qn
+        except ImportError as e:
+            rfb_log().error("Cannot import QuicklyNoiseless module: %s" % str(e))
+            self.denoiser = None
+            return             
 
         self.width = width
         self.height = height
         self.asymmetry = asymmetry
         self.use_color_pass = use_color_pass
 
-        if not self.useGPU:
-            if asymmetry > 0.0:
-                self.parameters = os.path.join(envconfig().rmantree, "lib", "denoise", "14433-renderman.param")
-                self.topology = os.path.join(envconfig().rmantree, "lib", "denoise", "full_w1_5s_asym.topo")
-            else:
-                self.parameters = os.path.join(envconfig().rmantree, "lib", "denoise", "20973-renderman.param")
-                self.topology = os.path.join(envconfig().rmantree, "lib", "denoise", "full_w1_5s_sym_gen2.topo")
-
-            self.denoiser = qn.Denoiser(height, width, self.parameters, self.topology)
-            #self.denoiser.enableWarping(-1.0, 1.0, False)
-            self.denoiser.disableWarping()
-        
+        if asymmetry > 0.0:
+            self.parameters = os.path.join(envconfig().rmantree, "lib", "denoise", "14433-renderman.param")
+            self.topology = os.path.join(envconfig().rmantree, "lib", "denoise", "full_w1_5s_asym.topo")
         else:
-            #self.gpu_bootstrap_thread = threading.Thread(target=self.boostrap_gpu, args=(qn,))
-            #self.gpu_bootstrap_thread.start()    
-            self.boostrap_gpu(qn)
+            self.parameters = os.path.join(envconfig().rmantree, "lib", "denoise", "20973-renderman.param")
+            self.topology = os.path.join(envconfig().rmantree, "lib", "denoise", "full_w1_5s_sym_gen2.topo")
 
+        self.denoiser = qn.Denoiser(height, width, self.parameters, self.topology)
+        #self.denoiser.enableWarping(-1.0, 1.0, False)
+        self.denoiser.disableWarping()
+        
     def denoise(self, passes, render, render_border):
         if self.denoiser is None:
             return None
@@ -113,29 +78,20 @@ class RmanDenoiser:
 
         features = {}    
 
-        if self.useGPU: 
-            data_var_nm = 'datavar'
-            features['albedo'] = passAlbedo
-            features['albedovar'] = passAlbedoVariance
-            features['normal'] = passNormal
-            features['normalvar'] = passNormalVariance
-            features["alpha"] = np.take(passAlpha, [0], axis=2)
+        data_var_nm = 'dataVariance'
+        features['albedo'] = passAlbedo
+        features['albedoVariance'] = passAlbedoVariance
+        features['normal'] = passNormal
+        features['normalVariance'] = passNormalVariance
+        features['sampleCount'] = passSampleCount
+    
+        if "asym" in self.topology:
+            asymmetry = np.broadcast_to(self.asymmetry, shape=features["data"].shape[:-1] + (1,))
+            features["asymmetry"] = asymmetry
 
-        else:
-            data_var_nm = 'dataVariance'
-            features['albedo'] = passAlbedo
-            features['albedoVariance'] = passAlbedoVariance
-            features['normal'] = passNormal
-            features['normalVariance'] = passNormalVariance
-            features['sampleCount'] = passSampleCount
-      
-            if "asym" in self.topology:
-                asymmetry = np.broadcast_to(self.asymmetry, shape=features["data"].shape[:-1] + (1,))
-                features["asymmetry"] = asymmetry
-
-            if "full" in self.topology and not "gen2" in self.topology:
-                divideAlbedo = np.broadcast_to(0.0, shape=features["data"].shape[:-1] + (1,))
-                features["divideAlbedo"] = divideAlbedo
+        if "full" in self.topology and not "gen2" in self.topology:
+            divideAlbedo = np.broadcast_to(0.0, shape=features["data"].shape[:-1] + (1,))
+            features["divideAlbedo"] = divideAlbedo
 
         # first deal with denoising the beauty
         if self.use_color_pass:

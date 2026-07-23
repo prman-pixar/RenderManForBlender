@@ -1079,7 +1079,6 @@ class RmanRender(object):
             height = int(render.resolution_y * image_scale)   
 
             if self.use_qn and is_render_into_blender:
-                self.rman_denoiser.set_device(rm.blender_denoiser_device)
                 if self.bl_rr_helper:
                     self.rman_denoiser.bootstrap(self.bl_rr_helper.width, self.bl_rr_helper.height, rm.ai_denoiser_asymmetry, rm.blender_denoiser_use_color_pass)
                 else:
