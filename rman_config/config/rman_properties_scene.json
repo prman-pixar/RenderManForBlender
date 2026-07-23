@@ -99,28 +99,6 @@
                 "conditionalVisPath": "render_into",
                 "conditionalVisValue": "blender"
             }    
-        },
-        {
-            "panel": "RENDER_PT_renderman_render",
-            "page": "Display",
-            "name": "blender_denoiser_device",
-            "label": "Device",
-            "type": "string",
-            "default": "CPU",
-            "widget": "mapper",
-            "options": "CPU:CPU|GPU:GPU",
-            "help": "Which device to use for denoising. GPU requires an Nvidia card.",
-            "conditionalVisOps": {
-                "conditionalVis1Path": "render_into",
-                "conditionalVis2Op": "equalTo",
-                "conditionalVis1Value": "blender",
-                "conditionalVisOp": "and",
-                "conditionalVis1Op": "equalTo",
-                "conditionalVisLeft": "conditionalVis1",
-                "conditionalVisRight": "conditionalVis2",
-                "conditionalVis2Path": "blender_denoiser",
-                "conditionalVis2Value": "1"     
-            }    
         },               
         {
             "panel": "RENDER_PT_renderman_render",
@@ -451,6 +429,7 @@
             "type": "string",
             "default": "CPU",
             "widget": "mapper",
+            "bl_prop_options": "",
             "options": "CPU:CPU|GPU:GPU",
             "help": "Which device to use for denoising. GPU requires an Nvidia card.",            
             "update_function_name": "update_blender_ipr_aidenoiser_device",
@@ -1858,29 +1837,7 @@
                 "conditionalVis2Path": "spool_style",
                 "conditionalVis2Value": "rib"     
             }                    
-        },
-        {
-            "panel": "RENDER_PT_renderman_spooling_export_options",
-            "page": "Denoising",
-            "name": "ai_denoiser_use_gpu",
-            "label": "Use GPU",
-            "type": "int",
-            "bl_prop_options": "",
-            "default": 0,
-            "widget": "checkbox",
-            "help": "Use the GPU for denoising. Requires an Nvidia GPU.",
-            "conditionalVisOps": {
-                "conditionalVis1Path": "use_bl_compositor",
-                "conditionalVis2Op": "equalTo",
-                "conditionalVis1Value": "0",
-                "conditionalVisOp": "or",
-                "conditionalVis1Op": "equalTo",
-                "conditionalVisLeft": "conditionalVis1",
-                "conditionalVisRight": "conditionalVis2",
-                "conditionalVis2Path": "spool_style",
-                "conditionalVis2Value": "rib"     
-            }                    
-        },        
+        },      
         {
             "panel": "RENDER_PT_renderman_spooling_export_options",
             "page": "Denoising",
