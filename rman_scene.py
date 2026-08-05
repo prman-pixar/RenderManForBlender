@@ -49,6 +49,7 @@ from . import rman_constants
 from .rfb_logger import rfb_log
 from .rman_sg_nodes.rman_sg_node import RmanSgNode
 
+from copy import copy
 import bpy
 import os
 import sys
@@ -466,18 +467,18 @@ class RmanScene(object):
         if self.use_blender_light_link: 
             self.all_lights = scene_utils.get_all_lights(self.bl_scene, include_light_filters=True)
         else:
-            self.all_lightfilters = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)]
-            self.all_lights = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)]
+            self.all_lightfilters = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)}
+            self.all_lights = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)}
         
         root_sg = self.get_root_sg_node()
         attrs = rixattrs
         if rixattrs is None:
             attrs = root_sg.GetAttributes()    
-        all_lightfilters = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)}
+        all_lightfilters = copy(self.all_lightfilters)
         if not self.use_blender_light_link:
 
             if rm.invert_light_linking:
-                all_lights = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)}
+                all_lights = copy(self.all_lights)
                 for ll in rm.light_links:
                     light_ob = ll.light_ob
                     light_nm = string_utils.sanitize_node_name(light_ob.name)
@@ -935,10 +936,6 @@ class RmanScene(object):
                 if not ob_inst.is_instance:
                     if ob.name_full not in self.moving_objects:
                         continue                    
-
-                rman_type = object_utils._detect_primitive_(ob)
-                if rman_type in object_utils.RMAN_NO_INSTANCES:
-                    continue
 
                 rman_type = object_utils._detect_primitive_(ob)
                 if rman_type in object_utils.RMAN_NO_INSTANCES:
