@@ -145,52 +145,58 @@ class RmanHairCurvesTranslator(RmanTranslator):
         db = ob.data
         bl_hair_attributes = dict()
         self.get_attributes(ob, bl_hair_attributes)
+
+        # Bulk fetch all positions and radii
+        total_points = len(db.points)
+        all_positions = np.zeros(total_points * 3, dtype=np.float32)
+        all_radii = np.zeros(total_points, dtype=np.float32)
+        db.points.foreach_get('position', all_positions)
+        db.points.foreach_get('radius', all_radii)
+        all_positions = all_positions.reshape(-1, 3)
+        if np.count_nonzero(all_radii) == 0:
+            all_radii.fill(0.005)
+        all_radii = all_radii * 2
+
         for curve in db.curves:
-            if curve.points_length < 2:
+            npoints = curve.points_length
+            if npoints < 2:
                 rfb_log().error("We do not support curves with less than 2 control points")
                 return []
 
-            npoints = len(curve.points)
-            strand_points = np.zeros(npoints*3, dtype=np.float32)
-            widths = np.zeros(npoints, dtype=np.float32)
-            curve.points.foreach_get('position', strand_points)
-            curve.points.foreach_get('radius', widths)
-            strand_points = np.reshape(strand_points, (npoints, 3))
-            if np.count_nonzero(widths) == 0:
-                # radius is 0. Default to 0.005
-                widths.fill(0.005)
-            widths = widths * 2
-            
+            fp = curve.first_point_index
+            strand_points = all_positions[fp:fp+npoints]
+            widths = all_radii[fp:fp+npoints]
+
             # double the end points
-            strand_points = np.concatenate([strand_points[:1], strand_points, strand_points[-1:]]) 
-                                                                                      
+            strand_points = np.concatenate([strand_points[:1], strand_points, strand_points[-1:]])
+
             widths = np.concatenate([widths[:1], widths, widths[-1:]])
-            
+
             vertsInStrand = len(strand_points)
 
             bl_curve.points.append(strand_points)
             bl_curve.vertsArray.append(vertsInStrand)
             bl_curve.hair_width.append(widths)
             bl_curve.index.append(curve.index)
-            bl_curve.nverts += vertsInStrand           
+            bl_curve.nverts += vertsInStrand
 
-            self.get_attributes_for_curves(ob, bl_hair_attributes, bl_curve, curve.index, curve.first_point_index, npoints)
-               
-            # FIXME: is this still needed? 
+            self.get_attributes_for_curves(ob, bl_hair_attributes, bl_curve, curve.index, fp, npoints)
+
+            # FIXME: is this still needed?
             # if we get more than 100000 vertices, start a new BlHair.  This
-            # is to avoid a maxint on the array length        
+            # is to avoid a maxint on the array length
             if bl_curve.nverts > 100000:
-                bl_curve.points = np.concatenate(bl_curve.points).ravel()                                                         
-                bl_curve.hair_width = np.concatenate(bl_curve.hair_width)                
+                bl_curve.points = np.concatenate(bl_curve.points).ravel()
+                bl_curve.hair_width = np.concatenate(bl_curve.hair_width)
                 self._copy_uv_map(ob, bl_hair_attributes, bl_curve)
                 curve_sets.append(bl_curve)
                 bl_curve = BlHair()
-            
+
 
         if bl_curve.nverts > 0:
             bl_curve.points = np.concatenate(bl_curve.points).ravel()
             bl_curve.hair_width = np.concatenate(bl_curve.hair_width)
-            self._copy_uv_map(ob, bl_hair_attributes, bl_curve)       
+            self._copy_uv_map(ob, bl_hair_attributes, bl_curve)
             curve_sets.append(bl_curve)
 
         return curve_sets              
