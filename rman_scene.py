@@ -474,7 +474,7 @@ class RmanScene(object):
         if rixattrs is None:
             attrs = root_sg.GetAttributes()    
         all_lightfilters = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)}
-        if not rm.use_blender_light_link:
+        if not self.use_blender_light_link:
 
             if rm.invert_light_linking:
                 all_lights = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)}
