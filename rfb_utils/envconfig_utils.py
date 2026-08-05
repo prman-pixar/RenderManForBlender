@@ -218,9 +218,9 @@ class RmanEnvConfig(object):
         python_vers = 'python%s' % rman_constants.BLENDER_PYTHON_VERSION
         rfb_log().debug("Blender Python Version: %s" % rman_constants.BLENDER_PYTHON_VERSION)
         if platform.system() == 'Windows':
-            rman_packages = os.path.join(self.rmantree, 'lib', python_vers, 'Lib', 'site-packages')
+            rman_packages = os.path.join(self.rmantree, 'lib', python_vers, 'Lib', 'site-packages-rman')
         else:
-            rman_packages = os.path.join(self.rmantree, 'lib', python_vers, 'site-packages')
+            rman_packages = os.path.join(self.rmantree, 'lib', python_vers, 'site-packages-rman')
         if not os.path.exists(rman_packages):
             return False
         
