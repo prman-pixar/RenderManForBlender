@@ -134,8 +134,10 @@
         "MaterialXTranslucent.args", 
         "MaterialXBurleyDiffuse.args", 
         "MaterialXGeneralizedSchlick.args", 
-        "MaterialXOrenNayarDiffuse.args"
-
+        "MaterialXOrenNayarDiffuse.args",
+        "PxrBakeTexture.args",
+        "PxrImageDisplayFilter.args",
+        "PxrImagePlaneFilter.args"
     ],
     "user tokens": []  
 }
