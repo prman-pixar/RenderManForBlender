@@ -130,7 +130,7 @@
             "bl_prop_options": "",
             "default": 0.0,
             "min": 0.0,
-            "max": 2.0,
+            "max": 100.0,
             "help": "Controls the asymmetry value, 0 is best quality, higher values encourage the denoiser to avoid overblurring, leading to weaker denoising.",
             "conditionalVisOps": {
                 "conditionalVis1Path": "render_into",
@@ -1847,7 +1847,7 @@
             "bl_prop_options": "",
             "default": 0.0,
             "min": 0.0,
-            "max": 2.0,
+            "max": 100.0,
             "help": "Controls the asymmetry value, 0 is best quality, higher values encourage the denoiser to avoid overblurring, leading to weaker denoising.",
             "conditionalVisOps": {
                 "conditionalVis1Path": "use_bl_compositor",
