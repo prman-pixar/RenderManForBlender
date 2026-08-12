@@ -932,8 +932,8 @@ class RmanRender(object):
         self.sg_scene = self.sgmngr.CreateScene(config, render_config, self.stats_mgr.rman_stats_session)
         return self.stats_mgr.attach()
     
-    def configure_disgust(self):
-        disgust_trace = string_utils.get_disgust_filename()
+    def configure_disgust(self, bl_scene, view_layer):
+        disgust_trace = string_utils.get_disgust_filename(bl_scene=bl_scene, view_layer=view_layer)
         env_var = envconfig().getenv('RILEY_CAPTURE', default=disgust_trace)
         if env_var == disgust_trace:
             # only set, if RILEY_CAPTURE is not found in the environment
@@ -1066,7 +1066,7 @@ class RmanRender(object):
             render_cmd = "prman -live"
         render_cmd = self._append_render_cmd(render_cmd)
         if boot_strapping:
-            self.configure_disgust()
+            self.configure_disgust(self.bl_scene.name, bl_layer.name)
             
             render = self.rman_scene.bl_scene.render            
             image_scale = render.resolution_percentage * 0.01
@@ -1301,7 +1301,7 @@ class RmanRender(object):
             rfb_log().info("Finished parsing scene. Total time: %s" % string_utils._format_time_(time.time() - time_start)) 
             render_cmd = "prman -blocking"
             render_cmd = self._append_render_cmd(render_cmd)  
-            self.configure_disgust()      
+            self.configure_disgust(self.bl_scene.name, depsgraph.view_layer_eval.name)      
             self.sg_scene.Render(render_cmd)
             self.start_stats_thread()
         except Exception as e:      
@@ -1552,7 +1552,7 @@ class RmanRender(object):
             render_cmd = "prman -live"   
             render_cmd = self._append_render_cmd(render_cmd)
             self.rman_scene_sync.reset() # reset the rman_scene_sync instance
-            self.configure_disgust()
+            self.configure_disgust(self.bl_scene.name, depsgraph.view_layer_eval.name)
             self.sg_scene.Render(render_cmd)
             self.start_stats_thread()
 
