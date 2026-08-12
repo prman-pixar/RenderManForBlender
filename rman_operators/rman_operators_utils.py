@@ -380,13 +380,15 @@ class PRMAN_OT_Renderman_Package(Operator):
 
         # include disgust trace
         if self.properties.include_disgust:
-            disgust_trace = string_utils.get_disgust_filename()
-            if disgust_trace and os.path.exists(disgust_trace):
-                disgust_trace_filename = os.path.basename(disgust_trace)
-                pack_filepath = os.path.join(self.directory, disgust_trace_filename) 
-                filepath_utils.localize_disugst_trace(disgust_trace, pack_filepath, remove_dirs, remove_files, z)
-                z.write(pack_filepath, arcname=disgust_trace_filename)
-                remove_files.append(pack_filepath)                        
+            for scene in bpy.data.scenes:
+                for lyr in scene.view_layers:
+                    disgust_trace = string_utils.get_disgust_filename(bl_scene=scene.name, view_layer=lyr.name)
+                    if disgust_trace and os.path.exists(disgust_trace):
+                        disgust_trace_filename = os.path.basename(disgust_trace)
+                        pack_filepath = os.path.join(self.directory, disgust_trace_filename) 
+                        filepath_utils.localize_disugst_trace(disgust_trace, pack_filepath, remove_dirs, remove_files, z)
+                        z.write(pack_filepath, arcname=disgust_trace_filename)
+                        remove_files.append(pack_filepath)                        
 
         # Set all output paths to default.
         scene_utils.reset_workspace(context.scene) 
@@ -430,9 +432,16 @@ class PRMAN_OT_Renderman_Package(Operator):
         bl_scene_file = bpy.data.filepath
         bl_filename = os.path.splitext(os.path.basename(bl_scene_file))[0]
         self.properties.filename = '%s.zip' % bl_filename
-        disgust_trace = string_utils.get_disgust_filename()
-        if disgust_trace and os.path.exists(disgust_trace):        
-            self.properties.include_disgust = True
+        found = False
+        for scene in bpy.data.scenes:
+            for lyr in scene.view_layers:        
+                disgust_trace = string_utils.get_disgust_filename(bl_scene=scene.name, view_layer=lyr.name)
+                if disgust_trace and os.path.exists(disgust_trace):
+                    self.properties.include_disgust = True
+                    found = True
+                    break
+            if found:
+                break
         context.window_manager.fileselect_add(self)
         return{'RUNNING_MODAL'} 
     

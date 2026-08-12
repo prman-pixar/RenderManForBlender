@@ -633,9 +633,8 @@ class VIEW3D_MT_RM_Dev_Menu(bpy.types.Menu):
         layout.operator('renderman.start_debug_server') 
         layout.operator('renderman.run_unit_tests')
         layout.operator('renderman.rfb_zip_addon')  
-        if context.scene.renderman.rfb_disgust or envconfig().getenv('RILEY_CAPTURE'):
-            layout.separator()
-            layout.operator('renderman.open_disgust_trace')
+        layout.separator()
+        layout.operator('renderman.open_disgust_trace')
         layout.separator()        
         if envconfig().getenv('RFB_DUMP_RIB'):
             layout.operator('renderman.open_dump_rib')

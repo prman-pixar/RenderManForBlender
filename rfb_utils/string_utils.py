@@ -190,11 +190,14 @@ def get_unique_group_name(group_node):
             break    
     return group_node_name
 
-def get_disgust_filename():
+def get_disgust_filename(bl_scene=None, view_layer=None):
     bl_scene_file = bpy.data.filepath
     bl_filename = None
     if bl_scene_file != '':
-        bl_filename = os.path.splitext(bl_scene_file)[0] + '.debug.py'    
+        if bl_scene == None or view_layer == None:
+            bl_filename = os.path.splitext(bl_scene_file)[0] + '.debug.py'    
+        else:
+            bl_filename = os.path.splitext(bl_scene_file)[0] + '.' + bl_scene + '.' + view_layer + '.debug.py'
     return bl_filename
 
 @persistent
