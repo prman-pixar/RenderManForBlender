@@ -121,25 +121,7 @@ class RmanEnvConfig(object):
             os.environ.pop(k)
 
     def copyenv(self):
-        return os.environ.copy()
-    
-    def set_qn_env_vars(self, bl_scene):
-        rm = bl_scene.renderman
-        diff_spec_only = not rm.blender_ipr_aidenoiser_cheapFirstPass
-        self.setenv('RMAN_QN_DIFFSPEC_ONLY', str(diff_spec_only))
-        self.setenv('RMAN_QN_MIN_SAMPLES', str(rm.blender_ipr_aidenoiser_minSamples))
-        self.setenv('RMAN_QN_INTERVAL', str(rm.blender_ipr_aidenoiser_interval))
-
-    def set_qn_dspy(self, dspy, immediate_close=True):
-        ext = '.so'
-        if RFB_PLATFORM == "windows":
-                ext = '.dll'
-        d = os.path.join(self.rmantree, 'lib', 'plugins', 'd_%s%s' % (dspy, ext))
-        self.setenv('RMAN_QN_DISPLAY', d)
-        if immediate_close:
-            self.setenv('RMAN_QN_IMMEDIATE_CLOSE', '1')
-        else:
-            self.unsetenv('RMAN_QN_IMMEDIATE_CLOSE')       
+        return os.environ.copy()    
 
     def get_qn_dspy(self, dspy, immediate_close=True):
         ext = '.so'
@@ -224,7 +206,6 @@ class RmanEnvConfig(object):
         if not os.path.exists(rman_packages):
             return False
         
-        #sys.path.append('/home/ihsieh/OSS/quicklynoiseless/build/tensorrt/python/')
         sys.path.append(rman_packages)        
         sys.path.append(os.path.join(self.rmantree, 'bin'))
         pythonbindings = os.path.join(self.rmantree, 'bin', 'pythonbindings')

@@ -1454,11 +1454,6 @@ class RmanRender(object):
 
         if self.use_qn:
             preload_quicklynoiseless()
-            if self.rman_render_into == "blender":
-                envconfig().set_qn_dspy("blender", immediate_close=True)
-            else:
-                # to be able to use quicklynoieless with "it", set RMAN_QN_DISPLAY to d_socket
-                envconfig().set_qn_dspy("socket", immediate_close=True)  
 
         if not self._check_prman_license():
             return False   

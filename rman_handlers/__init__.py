@@ -4,7 +4,6 @@ from ..rfb_utils import string_utils
 from ..rfb_utils import shadergraph_utils
 from ..rfb_utils import upgrade_utils
 from ..rfb_utils.display_utils import BLENDER_TO_RMAN_DSPY
-from ..rfb_utils.envconfig_utils import envconfig
 from ..rman_constants import RMAN_FAKE_NODEGROUP, BLENDER_50
 from bpy.app.handlers import persistent
 import bpy
@@ -17,10 +16,6 @@ ORIGINAL_BL_FILEPATH = None
 ORIGINAL_BL_FILE_FORMAT = None
 ORIGINAL_BL_MEDIA_FORMAT = None
 
-def set_qn_env_vars(bl_scene):
-    if not bl_scene or not isinstance(bl_scene, bpy.types.Scene):
-        bl_scene = bpy.context.scene
-    envconfig().set_qn_env_vars(bl_scene)
 
 @persistent
 def rman_load_post(bl_scene):
@@ -32,7 +27,6 @@ def rman_load_post(bl_scene):
     texture_utils.txmanager_load_cb(bl_scene)
     upgrade_utils.upgrade_scene(bl_scene)
     scene_utils.add_global_vol_aggregate()
-    set_qn_env_vars(bl_scene)
 
 @persistent
 def rman_save_pre(bl_scene):
