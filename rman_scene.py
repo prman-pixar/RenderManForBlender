@@ -294,6 +294,7 @@ class RmanScene(object):
         self.export_searchpaths()
         self.export_global_options()
         self.export_hider()
+        self.export_viewlayer_overrides()
         self.export_integrator()
         self.export_cameras([c for c in self.depsgraph.objects if isinstance(c.data, bpy.types.Camera)])
 
@@ -552,13 +553,15 @@ class RmanScene(object):
 
     def get_root_sg_node(self):
         return self.sg_scene.Root()
+    
+    def export_material(self, mat):
+        db_name = object_utils.get_db_name(mat)
+        rman_sg_material = self.rman_translators['MATERIAL'].export(mat.original, db_name)
+        return rman_sg_material       
 
     def export_materials(self, materials):
         for mat in materials:
-            db_name = object_utils.get_db_name(mat)
-            rman_sg_material = self.rman_translators['MATERIAL'].export(mat.original, db_name)
-            if rman_sg_material:
-                self.rman_materials[mat.original] = rman_sg_material
+            self.rman_materials[mat.original] = self.export_material(mat)
 
     def check_visibility(self, instance, ob_eval=None):
         if not self.is_interactive:
@@ -1055,6 +1058,18 @@ class RmanScene(object):
 
     def get_rman_sg_material(self, ob, psys=None, parent=None):
         # return the rman_sg_material node for this object
+
+        # check if there is a view_layer override material
+        rm_ly = self.bl_view_layer.rman_overrides
+        if rm_ly.override and rm_ly.rman_material_override:
+            mat = rm_ly.rman_material_override
+            rman_sg_material = self.rman_materials.get(rm_ly.rman_material_override.original, None)
+            if not rman_sg_material:
+                rman_sg_material = self.export_material(rm_ly.rman_material_override.original)
+                self.rman_materials[mat.original] = rman_sg_material
+            if rman_sg_material:
+                return (mat, rman_sg_material)
+                
         if psys:
             psys_settings = psys.settings
             if not object_utils.is_particle_instancer(psys=None, particle_settings=psys_settings):
@@ -1196,6 +1211,17 @@ class RmanScene(object):
                     anyDenoise = True
                     break
 
+        self.sg_scene.SetOptions(options)
+
+    def export_viewlayer_overrides(self):
+        rm = self.bl_view_layer.rman_overrides
+        if not rm.override:
+            return
+        options = self.sg_scene.GetOptions()
+        # set any properties marked riopt in the config file
+        for prop_name, meta in rm.prop_meta.items():
+            if rm.is_property_set(prop_name):
+                property_utils.set_rioption_bl_prop(options, prop_name, meta, rm)        
         self.sg_scene.SetOptions(options)
 
     def export_global_options(self):

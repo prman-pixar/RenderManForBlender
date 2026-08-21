@@ -1,0 +1,47 @@
+{
+    "name": "rman_properties_viewlayer_overrides",
+    "params": [        
+        {
+            "panel": "RENDER_PT_layer_renderman_overrides",
+            "page": "Sampling",
+            "name": "hider_minSamples",
+            "riopt": "hider:minsamples",
+            "label": "Min Samples",
+            "type": "int",
+            "default": -1,
+            "min": -1,
+            "max": 65536,
+            "widget": false,
+            "slidermin": -1,
+            "slidermax": 4096,
+            "ipr_editable": false,
+            "help": "When set to zero this value is automatically computed as the square root of the max samples.",
+            "conditionalLockOps": {
+                "conditionalVisOp": "equalTo",
+                "conditionalVisPath": "override",
+                "conditionalVisValue": "1"
+            }             
+        },
+        {
+            "panel": "RENDER_PT_layer_renderman_overrides",
+            "page": "Sampling",
+            "name": "hider_maxSamples",
+            "riopt": "hider:maxsamples",
+            "label": "Min Samples",
+            "type": "int",
+            "default": -1,
+            "min": -1,
+            "max": 65536,
+            "widget": false,
+            "slidermin": -1,
+            "slidermax": 4096,
+            "ipr_editable": false,
+            "help": "The maximum number of camera rays to be traced for each pixel.  When adaptive sampling is enabled (ie. Pixel Variance is greater than zero), fewer rays may be traced in smoother regions of the image.",
+            "conditionalLockOps": {
+                "conditionalVisOp": "equalTo",
+                "conditionalVisPath": "override",
+                "conditionalVisValue": "1"
+            }
+        }
+    ]
+}        
