@@ -179,6 +179,10 @@ class RendermanSceneSettings(RmanBasePropertyGroup, bpy.types.PropertyGroup):
 
     renderman_version: StringProperty(name="RenderMan Version", default='')
 
+    # batch render settings
+    batch_xpu_mode: StringProperty(name="batch_xpu_mode", default="")
+    batch_xpu_devices: StringProperty(name="batch_xpu_devices", default="")
+
 classes = [         
     RendermanSceneSettings
 ]           
