@@ -2,7 +2,10 @@ from .prefs_utils import get_pref
 from ..rfb_logger import rfb_log
 from .. import rfb_logger
 from .. import rman_constants
-from ..rman_constants import RFB_ADDON_PATH, RFB_PLATFORM
+from ..rman_constants import (
+    RFB_ADDON_PATH, 
+    RFB_PLATFORM, 
+    BLENDER_DATA_DIR)
 import os
 import bpy
 import json
@@ -325,7 +328,12 @@ class RmanEnvConfig(object):
         # make sure we set OCIO env var
         # so that "it" will also get the correct configuration
         path = self.getenv('OCIO', '')
+        path_to_blender_ocio = os.path.join(BLENDER_DATA_DIR, "datafiles", "colormanagement", "config.ocio")
         if path == '':
+            self.setenv('OCIO', self.get_blender_ocio_config())
+        elif path == path_to_blender_ocio:
+            # starting with blender 5.2, OCIO is now set by default to Blender's ocio config
+            # for now, fallback to our blender-filmic config
             self.setenv('OCIO', self.get_blender_ocio_config())
 
     def _set_rms_script_path(self):

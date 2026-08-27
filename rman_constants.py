@@ -14,6 +14,8 @@ BLENDER_VERSION_MINOR = bpy.app.version[1]
 BLENDER_VERSION_PATCH = bpy.app.version[2]
 
 BLENDER_VERSION = bpy.app.version
+BLENDER_APP_DIR = os.path.dirname(bpy.app.binary_path)
+BLENDER_DATA_DIR = os.path.join(BLENDER_APP_DIR, "%d.%d" % (BLENDER_VERSION_MAJOR, BLENDER_VERSION_MINOR))
 
 # Starting with Blender 3.5, the bgl module is considered deprecated
 # addons are to use the gpu module
