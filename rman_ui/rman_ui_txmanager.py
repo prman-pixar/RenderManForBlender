@@ -7,7 +7,7 @@ from ..rfb_utils import texture_utils
 from ..rfb_utils import shadergraph_utils
 from ..rfb_utils import scene_utils
 from ..rfb_utils import object_utils
-from ..rfb_utils.prefs_utils import get_pref, using_qt
+from ..rfb_utils.prefs_utils import get_pref, using_qt, _get_pyside6_status
 from ..rfb_logger import rfb_log
 from ..rman_config import __RFB_CONFIG_DICT__ as rfb_config
 from ..rman_constants import RFB_HELP_URL, RFB_PLATFORM, BLENDER_44
@@ -733,7 +733,11 @@ class PRMAN_PT_Renderman_txmanager_list(_RManPanelHeader, Panel):
         layout = self.layout
         if get_pref('rman_ui_framework') == 'QT':
             rman_icon = rfb_icons.get_icon('rman_txmanager')  
-            layout.operator("rman_txmgr_list.open_txmanager", icon_value=rman_icon.icon_id) 
+            pystatus = _get_pyside6_status()
+            if pystatus.found:
+                layout.operator("rman_txmgr_list.open_txmanager", icon_value=rman_icon.icon_id) 
+            else:
+                layout.label(text="PySide not installed. See preferences.", icon="ERROR")
         else:
             PRMAN_PT_Renderman_txmanager_list.draw_txmanager_layout(context, layout)
 

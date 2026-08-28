@@ -26,6 +26,7 @@
 from enum import Enum
 import bpy
 import sys
+import subprocess
 import os
 from bpy.types import AddonPreferences
 from bpy.props import CollectionProperty, BoolProperty, StringProperty, FloatProperty
@@ -33,6 +34,7 @@ from bpy.props import IntProperty, PointerProperty, EnumProperty, FloatVectorPro
 
 from .rfb_utils import envconfig_utils
 from .rfb_utils import register_utils
+from .rfb_utils.prefs_utils import _get_pyside6_status
 from . import rfb_logger
 from . import rfb_icons
 from . import rman_constants
@@ -116,9 +118,86 @@ __DEFAULTS__ = {
     'rman_show_no_connect_params': False,
 }
 
+PYSIDE_RESTART_REQUIRED = False
+
 class RendermanPreferencePath(bpy.types.PropertyGroup):
     path: StringProperty(name="", subtype='DIR_PATH')
 
+class PRMAN_OT_install_pyside6(bpy.types.Operator):
+    bl_idname = "renderman.install_pyside6"
+    bl_label = "Install PySide6"
+    bl_description = "Install PySide6 into Blender's Python using pip. PySide is needed to use certain RenderMan UI apps like the preset browser. You may need to restart Blender after installing."
+
+    def execute(self, context):
+        import ensurepip
+
+        # Bootstrap pip if needed
+        try:
+            ensurepip.bootstrap(upgrade=True)
+        except Exception as e:
+            self.report({'WARNING'}, f"ensurepip: {e}")
+
+        # Install PySide6
+        try:
+            subprocess.check_output(
+                [sys.executable, "-m", "pip", "install", "--user", "PySide6"],
+                stderr=subprocess.STDOUT
+            )
+        except subprocess.CalledProcessError as e:
+            self.report({'ERROR'}, f"pip install failed: {e.output.decode()}")
+            return {'CANCELLED'}
+
+        # Verify installation
+        pystatus = _get_pyside6_status()
+        if pystatus.found:
+            self.report({'INFO'}, f"PySide6 {pystatus.version} installed successfully")
+        else:
+            self.report({'ERROR'}, "PySide6 install appeared to succeed but import failed")
+            return {'CANCELLED'}
+
+        return {'FINISHED'}
+class PRMAN_OT_uninstall_pyside6(bpy.types.Operator):                                                                                                                                                                                                                
+    bl_idname = "renderman.uninstall_pyside6"                                                                                                                                                                                                                        
+    bl_label = "Uninstall PySide6"                                                                                                                                                                                                                                   
+    bl_description = "Uninstall PySide6 from Blender's Python using pip"   
+
+    def invoke(self, context, event):                                                                                                                                                                                                                                
+        return context.window_manager.invoke_confirm(self, event)                                                                                                                                                                                               
+                                                                                                                                                                                                                                                                    
+    def execute(self, context): 
+        global PYSIDE_RESTART_REQUIRED
+
+        import shutil   
+        import site
+
+        packages = ["PySide6", "PySide6_Essentials", "PySide6_Addons", "shiboken6"]
+        try:                                                                                                                                                                                                                                                         
+            subprocess.check_output(                                                                                                                                                                                                                                 
+                [sys.executable, "-m", "pip", "uninstall"] + packages + ["-y"],                                                                                                                                                                                      
+                stderr=subprocess.STDOUT                                                                                                                                                                                                                             
+            )                                         
+                                                                                                                                                                                                                                            
+        except subprocess.CalledProcessError as e:                                                                                                                                                                                                                   
+            self.report({'ERROR'}, f"pip uninstall failed: {e.output.decode()}")                                                                                                                                                                                     
+            return {'CANCELLED'}                                                                                                                                                                                                                                                     
+                                                                                                                                                                                                                                                                            
+        # Remove leftover directories
+        for base in [os.path.join(sys.prefix, "lib", "python%d.%d" % sys.version_info[:2], "site-packages"),
+                site.getusersitepackages()]:                                                                                                                                                                                                                            
+            for pkg_dir in ["PySide6", "shiboken6"]:          
+                leftover = os.path.join(base, pkg_dir)                                                                                                                                                                                                                       
+                if os.path.isdir(leftover):                                                                                                                                                                                                                                  
+                    shutil.rmtree(leftover)    
+
+        # Purge cached modules so _get_pyside6_status() reports correctly                                                                                                                                                                                                    
+        to_remove = [key for key in sys.modules if key.startswith(("PySide6", "shiboken6"))]                                                                                                                                                                                 
+        for key in to_remove:                                                                                                                                                                                                                                                
+            del sys.modules[key]
+        
+        self.report({'INFO'}, "PySide6 uninstalled successfully. Restart Blender")
+        PYSIDE_RESTART_REQUIRED = True
+                                                                                                                                                                                                                                                                    
+        return {'FINISHED'}
 class PRMAN_OT_add_dirmap(bpy.types.Operator):
     bl_idname = "renderman.add_dirmap"
     bl_label = "Add Dirmap"
@@ -536,7 +615,7 @@ class RendermanPreferences(AddonPreferences):
     rman_ui_framework: EnumProperty(
         name="UI Framework",
         default="QT",
-        description="Which UI framework to use. Changes to this requires a restart. NOTE: QT is currently not supported in Blender 4.1 and above.",
+        description="Which UI framework to use. Changes to this requires a restart. NOTE: QT requires PySide6 to be installed.",
         items=[('NATIVE', 'Native', ''),
                 ("QT", "Qt", '')
             ]
@@ -737,16 +816,8 @@ class RendermanPreferences(AddonPreferences):
             if len(self.rman_xpu_gpu_devices) < 1:
                 layout.label(text="No compatible GPU devices found.", icon='INFO')
             else:
-                ## TODO: For when XPU can support multiple gpu devices...
                 for device in self.rman_xpu_gpu_devices:
-                    layout.prop(device, 'use', text='%s (%d.%d)' % (device.name, device.version_major, device.version_minor))
-                
-                '''
-                # Else, we only can select one GPU
-                layout.prop(self, 'rman_xpu_gpu_selection')
-                '''
-
-                
+                    layout.prop(device, 'use', text='%s (%d.%d)' % (device.name, device.version_major, device.version_minor))               
 
     def draw(self, context):
         self.layout.use_property_split = True
@@ -777,8 +848,36 @@ class RendermanPreferences(AddonPreferences):
                 row.label(text=rman_env.load_error_message, icon='ERROR')
                 if rman_env.load_error:
                     return                
-            col.label(text="RMANTREE: %s" % rman_env.rmantree)    
+            col.label(text="RMANTREE: %s" % rman_env.rmantree) 
 
+        # UI Framework
+        row = layout.row()
+        row.label(text='UI Framework', icon_value=rman_r_icon.icon_id)
+        row = layout.row()
+        col = row.column()                      
+        col.prop(self, 'rman_ui_framework')
+        if self.rman_ui_framework == "QT":            
+            row = layout.row()
+            col = row.column()
+            col = row.column()     
+            box = col.box()
+            pystatus = None
+            if PYSIDE_RESTART_REQUIRED:
+                box.label(text="PySide6: Restart Blender to complete removal.", icon='FILE_REFRESH')
+            else:                
+                pystatus = _get_pyside6_status()    
+                if pystatus.found:        
+                    box.label(text=f"PySide6: {pystatus.version} (from {pystatus.source})", icon='CHECKMARK')   
+                    box.label(text=f"({pystatus.path})")
+                    if pystatus.source == "User":
+                        box.operator("renderman.uninstall_pyside6")                                                                                                                                   
+                else:
+                    box.label(text="PySide6: Not installed", icon='ERROR')
+                    box.operator("renderman.install_pyside6")                                                                                                                                                                                                                             
+
+        #if self.rman_ui_framework == "QT" and pystatus and pystatus.found:
+        #    col.prop(self, 'rman_show_wip_qt')
+            
         # Behavior Prefs
         row = layout.row()
         row.label(text='Behavior', icon_value=rman_r_icon.icon_id)
@@ -847,10 +946,7 @@ class RendermanPreferences(AddonPreferences):
         if self.rman_viewport_draw_progress:
             col.prop(self, 'rman_viewport_progress_color')                
         col.prop(self, 'draw_panel_icon')
-        col.prop(self, 'rman_ui_framework')
-        if self.rman_ui_framework == 'QT':
-            col.prop(self, 'rman_show_wip_qt')
-        col.prop(self, 'rman_single_node_view')
+        col.prop(self, 'rman_single_node_view')        
 
         # Logging
         row = layout.row()
@@ -932,7 +1028,9 @@ classes = [
     PRMAN_OT_add_dirmap,
     PRMAN_OT_remove_dirmap,
     RendermanDirMap,
-    RendermanPreferences
+    RendermanPreferences,
+    PRMAN_OT_install_pyside6,
+    PRMAN_OT_uninstall_pyside6
 ]
 
 def register():
