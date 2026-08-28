@@ -49,9 +49,7 @@ def using_qt():
 
 def show_wip_qt():
     if bpy.app.background:
-        return False
-    if not _have_pyside():
-        return False        
+        return False    
     return get_pref('rman_show_wip_qt')
 
 def single_node_view():
