@@ -140,7 +140,8 @@ class VIEW3D_MT_renderman_add_object_quadrics_menu(Menu):
     @classmethod
     def poll(cls, context):
         rd = context.scene.render
-        return rd.engine == 'PRMAN_RENDER'
+        variant = context.scene.renderman.renderVariant
+        return rd.engine == 'PRMAN_RENDER' and variant == 'ris'
 
     def draw(self, context):
         layout = self.layout
