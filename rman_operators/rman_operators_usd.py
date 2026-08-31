@@ -14,7 +14,7 @@ class PRMAN_OT_ImportUSDAssets(bpy.types.Operator):
 
     bl_idname = "renderman.import_usd_assets"
     bl_label = "Import RenderMan USD Assets "
-    bl_description = "Import RenderMan assets from a USD file. This will also import geometry and cameras etc. using Blender's import function."
+    bl_description = "Import RenderMan assets from a USD file. This will also import geometry and cameras etc. using Blender's import function. Note, not all features are supported."
     bl_options = {'REGISTER', 'UNDO'}
 
     filepath: StringProperty(subtype="FILE_PATH")
@@ -1021,7 +1021,7 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
 
     bl_idname = "renderman.export_usd_assets"
     bl_label = "Export RenderMan USD Assets"
-    bl_description = "Export RenderMan materials and lights to a standalone USD file"
+    bl_description = "Export RenderMan materials and lights to a standalone USD file. Note, not all features are supported."
     bl_options = {'REGISTER'}
 
     filepath: StringProperty(subtype="FILE_PATH")
