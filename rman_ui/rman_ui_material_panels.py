@@ -109,8 +109,21 @@ class MATERIAL_PT_renderman_shader_surface(ShaderPanel, Panel):
     def draw(self, context):
         mat = context.material
         layout = self.layout
-        if context.material.renderman and context.material.node_tree:
-            nt = context.material.node_tree
+
+        if mat and mat.renderman and mat.grease_pencil is not None:
+            row = layout.row()
+            row.prop(mat.renderman, "rman_material_override")
+            if not mat.renderman.rman_material_override:
+                row = layout.row()
+                op = row.operator('node.rman_new_material_override', text='New Material')
+                op.context = "MATERIAL"
+                rman_icon = rfb_icons.get_icon('rman_graph')
+                row.operator('material.rman_add_rman_nodetree', text="Convert GP Material", icon_value=rman_icon.icon_id).idtype = "material"
+                return 
+            mat = mat.renderman.rman_material_override
+
+        if mat.renderman and mat.node_tree:
+            nt = mat.node_tree
             rman_output_node = is_renderman_nodetree(mat)
 
             if rman_output_node:             
@@ -200,7 +213,8 @@ class MATERIAL_PT_renderman_shader_surface(ShaderPanel, Panel):
             row.prop(mat, "diffuse_color")
 
             layout.separator()
-        if mat and not is_renderman_nodetree(mat):
+
+        if mat and not is_renderman_nodetree(mat) and mat.node_tree is not None:
             rm = mat.renderman
             row = layout.row()
             #row.prop(rm, "copy_color_params")
@@ -403,7 +417,7 @@ class PRMAN_PT_context_material(_RManPanelHeader, Panel):
 
     @classmethod
     def poll(cls, context):
-        if context.active_object and context.active_object.type == 'GPENCIL':
+        if context.active_object and context.active_object.type == 'GREASEPENCIL':
             return False
         else:
             return (context.material or context.object) and _RManPanelHeader.poll(context)

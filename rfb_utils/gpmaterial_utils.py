@@ -6,6 +6,7 @@ import bpy
 
 def gp_material_stroke_solid(mat, rman, rman_sg_material, handle):
     gp_mat = mat.grease_pencil
+    mat_sg_nodes = []
 
     bxdf_handle = '%s-PxrConstant' % handle
     bxdf = rman.SGManager.RixSGShader("Bxdf", "PxrConstant", bxdf_handle)
@@ -16,8 +17,20 @@ def gp_material_stroke_solid(mat, rman, rman_sg_material, handle):
 
     params = bxdf.params
     params.SetColor('emitColor', col)     
-    params.SetFloat('presence', alpha)
-    rman_sg_material.sg_stroke_mat.SetBxdf([bxdf]) 
+
+    primvar_handle = '%s-PxrPrimvar' % handle
+    pxrprimvar = rman.SGManager.RixSGShader("Pattern", "PxrPrimvar", primvar_handle) 
+    pxrprimvar.params.SetString("varname", "stroke_opacity")
+    pxrprimvar.params.SetString("type", "float")
+    pxrprimvar.params.SetFloat("defaultFloat", float(alpha))
+    mat_sg_nodes.append(pxrprimvar)
+    
+    # params.SetFloat('presence', alpha)
+    params.SetFloatReference("presence", '%s:resultF' % primvar_handle)
+
+    mat_sg_nodes.append(bxdf)
+    
+    rman_sg_material.sg_stroke_mat.SetBxdf(mat_sg_nodes) 
 
 def gp_material_stroke_texture(mat, rman, rman_sg_material, handle):
     gp_mat = mat.grease_pencil
@@ -49,13 +62,15 @@ def gp_material_stroke_texture(mat, rman, rman_sg_material, handle):
         texture_handle = '%s-PxrTexture' % handle
 
         nodeID = '%s|filename|%s' % (texture_handle, real_file)
-        output_tex = texture_utils.get_txmanager().get_output_tex_from_id(nodeID)
+        bl_txmanager = texture_utils.get_txmanager()
+        output_tex = bl_txmanager.get_output_tex_from_id(nodeID)
         if output_tex == '':  
-            txfile = texture_utils.get_txmanager().txmanager.add_texture(nodeID, real_file, nodetype='PxrTexture') 
+            bl_txmanager.txmanager.add_texture(nodeID, real_file, nodetype='PxrTexture') 
+            txfile = bl_txmanager.get_txfile_from_id(nodeID)
             if txfile.state in (txmanager.STATE_EXISTS, txmanager.STATE_IS_TEX):
                 output_tex = txfile.get_output_texture()
             else:
-                output_tex = texture_utils.get_txmanager().txmanager.get_placeholder_tex() 
+                output_tex = txmanager.txmanager.get_placeholder_tex() 
 
         texture = rman.SGManager.RixSGShader("Pattern", "PxrTexture", texture_handle) 
         mat_sg_nodes.append(texture)
@@ -75,7 +90,17 @@ def gp_material_stroke_texture(mat, rman, rman_sg_material, handle):
         mat_sg_nodes.append(mix)  
         params.SetColorReference("emitColor", '%s:resultRGB' % mix_handle)
 
-        params.SetFloatReference("presence", '%s:resultA' % texture_handle)
+        #params.SetFloatReference("presence", '%s:resultA' % texture_handle)
+        primvar_handle = '%s-PxrPrimvar' % handle
+        pxrprimvar = rman.SGManager.RixSGShader("Pattern", "PxrPrimvar", primvar_handle) 
+        pxrprimvar.params.SetString("varname", "stroke_opacity")
+        pxrprimvar.params.SetString("type", "float")
+        pxrprimvar.params.SetFloat("defaultFloat", float(alpha))
+        mat_sg_nodes.append(pxrprimvar)
+        
+        # params.SetFloat('presence', alpha)
+        params.SetFloatReference("presence", '%s:resultF' % primvar_handle)        
+
         mat_sg_nodes.append(bxdf)
         rman_sg_material.sg_stroke_mat.SetBxdf(mat_sg_nodes)    
     
@@ -118,13 +143,15 @@ def gp_material_fill_texture(mat, rman, rman_sg_material, handle):
         texture_handle = '%s-PxrTexture' % handle
 
         nodeID = '%s|filename|%s' % (texture_handle, real_file)
-        output_tex = texture_utils.get_txmanager().get_output_tex_from_id(nodeID)
+        bl_txmanager = texture_utils.get_txmanager()
+        output_tex = bl_txmanager.get_output_tex_from_id(nodeID)
         if output_tex == '':  
-            txfile = texture_utils.get_txmanager().txmanager.add_texture(nodeID, real_file, nodetype='PxrTexture') 
+            bl_txmanager.txmanager.add_texture(nodeID, real_file, nodetype='PxrTexture') 
+            txfile = bl_txmanager.get_txfile_from_id(nodeID)
             if txfile.state in (txmanager.STATE_EXISTS, txmanager.STATE_IS_TEX):
                 output_tex = txfile.get_output_texture()
             else:
-                output_tex = texture_utils.get_txmanager().txmanager.get_placeholder_tex() 
+                output_tex = bl_txmanager.txmanager.get_placeholder_tex() 
 
         texture = rman.SGManager.RixSGShader("Pattern", "PxrTexture", texture_handle) 
         mat_sg_nodes.append(texture)
@@ -144,7 +171,15 @@ def gp_material_fill_texture(mat, rman, rman_sg_material, handle):
         mat_sg_nodes.append(mix)  
         params.SetColorReference("emitColor", '%s:resultRGB' % mix_handle)
 
-        params.SetFloatReference("presence", '%s:resultA' % texture_handle)
+        primvar_handle = '%s-PxrPrimvar' % handle
+        pxrprimvar = rman.SGManager.RixSGShader("Pattern", "PxrPrimvar", primvar_handle) 
+        pxrprimvar.params.SetString("varname", "stroke_opacity")
+        pxrprimvar.params.SetString("type", "float")
+        pxrprimvar.params.SetFloat("defaultFloat", float(alpha))
+        mat_sg_nodes.append(pxrprimvar)  
+        #params.SetColorReference("emitColor", '%s:resultRGB' % mix_handle)        
+
+        params.SetFloatReference("presence", '%s:resultF' % primvar_handle)
         mat_sg_nodes.append(bxdf)
         rman_sg_material.sg_fill_mat.SetBxdf(mat_sg_nodes)
 
@@ -251,6 +286,17 @@ def gp_material_fill_gradient(mat, rman, rman_sg_material, handle):
     params.SetColorReference("emitColor", '%s:resultRGB' % ramp_handle)    
     
     #params.SetFloat('presence', alpha)
+    primvar_handle = '%s-PxrPrimvar' % handle
+    pxrprimvar = rman.SGManager.RixSGShader("Pattern", "PxrPrimvar", primvar_handle) 
+    pxrprimvar.params.SetString("varname", "stroke_opacity")
+    pxrprimvar.params.SetString("type", "float")
+    pxrprimvar.params.SetFloat("defaultFloat", float(alpha))
+    mat_sg_nodes.append(pxrprimvar)
+
+    params.SetFloatReference("presence", '%s:resultF' % primvar_handle)
+
+
+
     mat_sg_nodes.append(bxdf)
     rman_sg_material.sg_fill_mat.SetBxdf(mat_sg_nodes)   
 
@@ -259,11 +305,23 @@ def gp_material_fill_solid(mat, rman, rman_sg_material, handle):
     col = gp_mat.fill_color[:3]
     # col = color_utils.linearizeSRGB(col)
     alpha = gp_mat.fill_color[3]
+    mat_sg_nodes = []
 
     bxdf_handle = '%s-PxrConstant' % handle
     bxdf = rman.SGManager.RixSGShader("Bxdf", "PxrConstant", bxdf_handle)
     
     params = bxdf.params
     params.SetColor('emitColor', col)     
-    params.SetFloat('presence', alpha)
-    rman_sg_material.sg_fill_mat.SetBxdf([bxdf])       
+
+    primvar_handle = '%s-PxrPrimvar' % handle
+    pxrprimvar = rman.SGManager.RixSGShader("Pattern", "PxrPrimvar", primvar_handle) 
+    pxrprimvar.params.SetString("varname", "stroke_opacity")
+    pxrprimvar.params.SetString("type", "float")
+    pxrprimvar.params.SetFloat("defaultFloat", float(alpha))
+    mat_sg_nodes.append(pxrprimvar)
+    
+    # params.SetFloat('presence', alpha)
+    params.SetFloatReference("presence", '%s:resultF' % primvar_handle)
+    mat_sg_nodes.append(bxdf)
+
+    rman_sg_material.sg_fill_mat.SetBxdf(mat_sg_nodes)

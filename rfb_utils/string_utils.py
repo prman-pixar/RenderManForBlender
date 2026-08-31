@@ -5,6 +5,7 @@ from bpy.app.handlers import persistent
 import bpy
 import os
 import re
+import unicodedata
 
 PAD_FMT = ['%d', '%01d', '%02d', '%03d', '%04d']
 __SCENE_STRING_CONVERTER__ = None
@@ -294,8 +295,10 @@ def getattr_recursive(ptr, attrstring):
 
 def sanitize_node_name(node):
     global NODE_NAME_REGEXP
-    return re.sub(NODE_NAME_REGEXP, '_', node)
+    subst = re.sub(NODE_NAME_REGEXP, '_', node)
+    return unicodedata.normalize('NFKD', subst).encode('ascii', 'ignore').decode('ascii')
 
 def sanitize_attr_name(s):
     global ATTR_NAME_REGEXP
-    return re.sub(ATTR_NAME_REGEXP, '_', s)
+    subst =  re.sub(ATTR_NAME_REGEXP, '_', s)
+    return unicodedata.normalize('NFKD', subst).encode('ascii', 'ignore').decode('ascii')

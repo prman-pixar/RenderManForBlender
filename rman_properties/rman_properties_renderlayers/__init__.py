@@ -102,17 +102,32 @@ class RendermanRenderLayerSettings(bpy.types.PropertyGroup):
                                      name='Custom AOVs')
     custom_aov_index: IntProperty(min=-1, default=-1)
     dspy_channels: CollectionProperty(type=RendermanDspyChannel,
-                                     name='Display Channels')                                          
+                                     name='Display Channels')  
+
+class RendermanOverrideLayerSettings(RmanBasePropertyGroup, bpy.types.PropertyGroup):
+    name: StringProperty(name="Override Settings")
+    override: BoolProperty(name="Override", default=False)
+
+    def matrial_override_update(self, context):
+        if self.id_data:
+            self.id_data.update_tag()
+
+    rman_material_override: PointerProperty(
+        name='Material',
+        type=bpy.types.Material,
+        description="",
+        update=matrial_override_update)     
 
 
 classes = [
-    RendermanRenderLayerSettings          
+    RendermanRenderLayerSettings
 ]
 
 props_classes = [
     (RendermanDspyChannel, 'rman_properties_dspychan'),    
     (RendermanDspyChannelPointer, ''),
-    (RendermanAOV, 'rman_properties_aov')
+    (RendermanAOV, 'rman_properties_aov'),
+    (RendermanOverrideLayerSettings, 'rman_properties_viewlayer_overrides')
 ]
 
 def register():
@@ -127,7 +142,10 @@ def register():
     register_utils.rman_register_classes(classes)
 
     bpy.types.ViewLayer.renderman = PointerProperty(
-        type=RendermanRenderLayerSettings, name="Renderman RenderLayer Settings")           
+        type=RendermanRenderLayerSettings, name="Renderman RenderLayer Settings")  
+
+    bpy.types.ViewLayer.rman_overrides = PointerProperty(
+        type=RendermanOverrideLayerSettings, name="Renderman Override Layer Settings")             
 
 def unregister():
 
