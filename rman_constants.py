@@ -15,7 +15,12 @@ BLENDER_VERSION_PATCH = bpy.app.version[2]
 
 BLENDER_VERSION = bpy.app.version
 BLENDER_APP_DIR = os.path.dirname(bpy.app.binary_path)
-BLENDER_DATA_DIR = os.path.join(BLENDER_APP_DIR, "%d.%d" % (BLENDER_VERSION_MAJOR, BLENDER_VERSION_MINOR))
+if sys.platform == "darwin":
+    # remove the MacOS part of the path
+    BLENDER_APP_DIR = os.path.dirname(BLENDER_APP_DIR)
+    BLENDER_DATA_DIR = os.path.join(BLENDER_APP_DIR, "Resources", "%d.%d" % (BLENDER_VERSION_MAJOR, BLENDER_VERSION_MINOR))
+else:
+    BLENDER_DATA_DIR = os.path.join(BLENDER_APP_DIR, "%d.%d" % (BLENDER_VERSION_MAJOR, BLENDER_VERSION_MINOR))
 
 # Check if we are using Blender 4.1
 BLENDER_41 = BLENDER_VERSION >= (4, 1, 0)
