@@ -566,13 +566,10 @@ def _get_indices(l):
 
 def _get_indices_tris(l):
     indices = []
-    for i in range(0, len(l)):
-        if i == len(l)-1:
-            indices.append((i-1, i, 0))
-        else:
-            indices.append((i, i+1, i+2)) 
+    for i in range(1, len(l)-1):
+        indices.append((0, i, i+1))
 
-    return indices 
+    return indices
 
 def _get_sun_direction(ob):
     light = ob.data
@@ -1160,11 +1157,13 @@ def draw_disk_light(ob):
  
     m = ob_matrix @ __MTX_Y_180__ 
     col = light_shader.lightColor    
-    disk.insert(0, ob_matrix @ __MTX_Y_180__  @ Vector((0.0, 0.0, 0.0)))
+    disk_pts = [Vector((0.0, 0.0, 0.0))] + [Vector(pt) for pt in s_diskLight]
+    n = len(disk_pts)
     indices = []
-    for i in range(1, len(disk)):
-        indices.append((0, i, i+1))
-    draw_solid(ob, s_diskLight, m, col=col, indices=indices)   
+    for i in range(1, n):
+        next_i = i + 1 if i < n - 1 else 1
+        indices.append((0, i, next_i))
+    draw_solid(ob, disk_pts, m, col=col, indices=indices)
 
 def draw_dist_light(ob):      
     
