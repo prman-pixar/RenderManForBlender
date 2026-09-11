@@ -6,6 +6,7 @@ import mathutils
 from bpy.props import StringProperty, BoolProperty, FloatProperty
 from ..rfb_utils import register_utils
 from ..rfb_logger import rfb_log
+from ..rfb_utils.property_utils import __GAINS_TO_ENABLE__, __LOBES_ENABLE_PARAMS__
 from pxr import Usd, UsdShade, UsdGeom, UsdLux, Sdf
 from pxr import Gf, Vt, Kind
 
@@ -468,7 +469,7 @@ def _process_shader(shader_prim, node_graph, role, visited):
         # Not connected - read the value
         value = inp.Get()
         if value is not None:
-            params[inp_name] = _convert_usd_value(value)
+            params[inp_name] = _convert_usd_value(value, inp.GetTypeName())
 
     shader_info = {
         'shader_id': shader_id,
@@ -485,34 +486,88 @@ def _process_shader(shader_prim, node_graph, role, visited):
         node_graph['patterns'].append(shader_info)
 
 
-def _convert_usd_value(value):
+def _convert_usd_value(value, value_type):
     """Convert a USD attribute value to a Python type suitable for Blender properties."""
 
+    value_info = dict()
+    value_info["is_array"] = False
+    value_info["array_len"] = -1
+
     if isinstance(value, (int, float, str, bool)):
-        return value
+        value_info['value'] = value
+        if isinstance(value, int):
+            value_info["type"] = "integer"
+        elif isinstance(value, float):
+            value_info["type"] = "float"
+        elif isinstance(value, str):
+            value_info["type"] = "string"            
+        elif isinstance(value, bool):
+            value_info["type"] = "integer"
+        
     elif isinstance(value, Gf.Vec3f):
-        return (value[0], value[1], value[2])
+        value_info['value'] = (value[0], value[1], value[2])
+        if value_type == Sdf.ValueTypeNames.Normal3f:
+            value_info["type"] = "normal"
+        elif value_type == Sdf.ValueTypeNames.Color3f:
+            value_info["type"] = "color"
+        elif value_type == Sdf.ValueTypeNames.Point3f:        
+            value_info["type"] = "point"
+        else:
+            value_info["type"] = "vector"
     elif isinstance(value, Gf.Vec3d):
-        return (value[0], value[1], value[2])
+        value_info['value'] = (value[0], value[1], value[2])
+        if value_type == Sdf.ValueTypeNames.Normal3d:
+            value_info["type"] = "normal"
+        elif value_type == Sdf.ValueTypeNames.Color3d:
+            value_info["type"] = "color"
+        elif value_type == Sdf.ValueTypeNames.Point3d:        
+            value_info["type"] = "point"
+        else:
+            value_info["type"] = "vector"        
     elif isinstance(value, Gf.Vec2f):
-        return (value[0], value[1])
+        value_info['value'] = (value[0], value[1])
+        value_info["type"] = "float2"
     elif isinstance(value, Gf.Vec4f):
-        return (value[0], value[1], value[2], value[3])
+        value_info['value'] = (value[0], value[1], value[2], value[3])
+        if value_type == Sdf.ValueTypeNames.Color3d:
+            value_info['value'] = (value[0], value[1], value[2])
+            value_info["type"] = "color"
+        else:
+            value_info['value'] = (value[0], value[1], value[2], value[3])
+            value_info["type"] = "float4"
     elif isinstance(value, (Vt.FloatArray, Vt.Vec3fArray)):
-        return list(value)
+        values = list(value)
+        value_info['value'] = values
+        value_info["is_array"] = True
+        value_info["array_len"] = len(values)  
+        if value_type == Sdf.ValueTypeNames.FloatArray:
+            value_info["type"] = "float"
+        elif value_type == Sdf.ValueTypeNames.IntArray:
+            value_info["type"] = "integer"
+        elif value_type == Sdf.ValueTypeNames.Color3fArray:
+            value_info["type"] = "color"
+        elif value_type == Sdf.ValueTypeNames.Vector3dArray:
+            value_info["type"] = "vector"
+        else:
+            value_info["type"] = "float"
     elif isinstance(value, Sdf.AssetPath):
         # Prefer the resolved path (absolute); fall back to raw path
-        return value.resolvedPath if value.resolvedPath else value.path
+        value_info['value'] = value.resolvedPath if value.resolvedPath else value.path
+        value_info["type"] = "string"         
     else:
         # Try to convert to a basic Python type
         try:
-            return float(value)
+            value_info['value'] = float(value)
+            value_info["type"] = "float"                  
         except (TypeError, ValueError):
             pass
         try:
-            return str(value)
+            value_info['value'] = str(value)
+            value_info["type"] = "string"            
         except:
-            return None
+            value_info = None
+
+    return value_info
 
 
 def create_blender_material(name, node_graph, usd_dir=None):
@@ -553,6 +608,11 @@ def create_blender_material(name, node_graph, usd_dir=None):
     bxdf_node.name = bxdf_info['handle']
     bxdf_node.location = (0, 0)
     nt.links.new(bxdf_node.outputs[0], output.inputs[0])
+
+    # if this is a PxrSurface, turn on all of the enable gains.
+    if hasattr(bxdf_node, 'plugin_name') and bxdf_node.plugin_name in ['PxrLayer', 'PxrSurface']:
+        for enable in __LOBES_ENABLE_PARAMS__:
+            setattr(bxdf_node, enable, True)    
 
     # Set Bxdf parameters
     _set_node_params(bxdf_node, bxdf_info['params'], usd_dir)
@@ -639,23 +699,29 @@ def _set_node_params(node, params, usd_dir=None):
 
     Args:
         node: Blender shader node
-        params: dict of {param_name: value}
+        params: dict of {param_name: {"value": Any, "type":...}}
         usd_dir: directory of the USD file for resolving relative paths
     """
 
-    for param_name, value in params.items():
-        if value is None:
+    for param_name, value_info in params.items():
+        if value_info is None:
             continue
+
+        value = value_info['value']
 
         # Resolve relative file paths against the USD file's directory
         if usd_dir and isinstance(value, str) and not os.path.isabs(value) and value:
             # Check if this looks like a file path (has extension or path separator)
             if os.sep in value or '/' in value or '.' in os.path.basename(value):
                 value = os.path.normpath(os.path.join(usd_dir, value))
-
         try:
             if hasattr(node, param_name):
-                setattr(node, param_name, value)
+                if type(getattr(node,param_name)) == type(""):
+                    setattr(node, param_name, str(value))
+                elif type(getattr(node, param_name)) == bpy.types.EnumProperty:
+                    setattr(node, param_name, str(value))
+                else:
+                    setattr(node, param_name, value)                    
         except (TypeError, AttributeError) as e:
             rfb_log().debug(f"Could not set param {param_name} on {node.name}: {e}")
 
@@ -927,7 +993,7 @@ def _set_light_params_from_usd(prim, light_node, usd_light_type):
             rman_param = inp_name
 
         # Convert value
-        converted = _convert_usd_value(value)
+        converted = _convert_usd_value(value, inp.GetTypeName())
         if converted is None:
             continue
 
