@@ -671,7 +671,7 @@ class RendermanPreferences(AddonPreferences):
                                         update=update_stats_config)      
 
     rman_roz_stats_print_level: EnumProperty(
-                    name="Stats Print Level",
+                    name="Verbosity",
                     default = '1',
                     items=[('0', 'None', ''),
                             ('1', 'Basic', ''),
