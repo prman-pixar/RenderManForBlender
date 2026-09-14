@@ -806,6 +806,14 @@ USD_LIGHT_TYPE_MAP = {
     'CylinderLight': 'PxrCylinderLight',
 }
 
+USD_LIGHTFILTER_TYPE_MAP = [
+    "PxrBarnLightFilter",
+    "PxrCookieLightFilter",
+    "PxrIntMultLightFilter",
+    "PxrRampLightFilter",
+    "PxrRodLightFilter"
+]
+
 # Map USD light input names to RenderMan light node property names
 USD_LIGHT_PARAM_MAP = {
     'intensity': 'intensity',
@@ -828,24 +836,32 @@ USD_LIGHT_PARAM_MAP = {
 
 
 def import_lights_from_usd(stage, context):
-    """Import all lights from a USD stage as RenderMan lights.
+    """Import all lights and light filters from a USD stage as RenderMan
+    lights, then wire up the light:filters relationships.
 
     Args:
         stage: Usd.Stage
         context: Blender context
 
     Returns:
-        int: number of lights imported
+        int: number of lights and light filters imported
     """
     from ..rfb_utils import shadergraph_utils
-    
-    light_count = 0
 
+    light_count = 0
+    usd_path_to_blender_ob = {}   # {usd_prim_path_str: blender_object}
+    light_prims = []              # [(usd_prim, blender_object)]
+
+    # First, create all the lights and light filters
     for prim in stage.Traverse():
         # Check if this prim is a light
+        rman_type = 'RMAN_LIGHT'
         usd_light_type = _get_usd_light_type(prim)
         if not usd_light_type:
-            continue
+            usd_light_type = _get_usd_lightfilter_type(prim)
+            if not usd_light_type:
+                continue
+            rman_type = 'RMAN_LIGHTFILTER'
 
         # Skip lights inside asset reference scopes — these are embedded in
         # referenced assets and not scene-level lights authored by the user.
@@ -853,10 +869,13 @@ def import_lights_from_usd(stage, context):
             rfb_log().debug(f"Skipping light inside asset reference: {prim.GetPath()}")
             continue
 
-        rman_light_name = USD_LIGHT_TYPE_MAP.get(usd_light_type)
-        if not rman_light_name:
-            rfb_log().warning(f"Unsupported USD light type: {usd_light_type}")
-            continue
+        if rman_type == 'RMAN_LIGHT':
+            rman_light_name = USD_LIGHT_TYPE_MAP.get(usd_light_type)
+            if not rman_light_name:
+                rfb_log().warning(f"Unsupported USD light type: {usd_light_type}")
+                continue
+        else:
+            rman_light_name = usd_light_type
 
         prim_name = prim.GetName()
         rfb_log().info(f"Importing light '{prim_name}' as {rman_light_name}")
@@ -866,7 +885,7 @@ def import_lights_from_usd(stage, context):
         light_ob = bpy.data.objects.new(prim_name, light_data)
 
         # Configure as RenderMan light
-        light_data.renderman.renderman_light_role = 'RMAN_LIGHT'
+        light_data.renderman.renderman_light_role = rman_type
         light_data.renderman.renderman_lock_light_type = True
         light_data.use_nodes = True
         light_data.renderman.use_renderman_node = True
@@ -875,14 +894,24 @@ def import_lights_from_usd(stage, context):
         # Create shader node tree
         nt = light_data.node_tree
         output = nt.nodes.new('RendermanOutputNode')
-        light_node = nt.nodes.new('%sLightNode' % rman_light_name)
-        light_node.location = output.location
-        light_node.location[0] -= 300
-        nt.links.new(light_node.outputs[0], output.inputs[1])
-        output.inputs[0].hide = True
-        output.inputs[2].hide = True
-        output.inputs[3].hide = True
-        light_data.renderman.renderman_light_shader = rman_light_name
+        if rman_type == 'RMAN_LIGHT':
+            light_node = nt.nodes.new('%sLightNode' % rman_light_name)
+            light_node.location = output.location
+            light_node.location[0] -= 300
+            nt.links.new(light_node.outputs[0], output.inputs[1])
+            output.inputs[0].hide = True
+            output.inputs[2].hide = True
+            output.inputs[3].hide = True
+            light_data.renderman.renderman_light_shader = rman_light_name
+        else:
+            light_node = nt.nodes.new('%sLightfilterNode' % rman_light_name)
+            light_node.location = output.location
+            light_node.location[0] -= 300
+            nt.links.new(light_node.outputs[0], output.inputs[3])
+            output.inputs[0].hide = True
+            output.inputs[1].hide = True
+            output.inputs[2].hide = True
+            light_data.renderman.renderman_light_filter_shader = rman_light_name
 
         # Read and set light parameters from USD
         _set_light_params_from_usd(prim, light_node, usd_light_type)
@@ -893,8 +922,29 @@ def import_lights_from_usd(stage, context):
         # Set transform
         _set_transform_from_usd(prim, light_ob)
 
+        # Track for pass 2
+        usd_path_to_blender_ob[str(prim.GetPath())] = light_ob
+        if rman_type == 'RMAN_LIGHT':
+            light_prims.append((prim, light_ob))
+
         light_count += 1
         rfb_log().info(f"Created RenderMan light '{prim_name}' ({rman_light_name})")
+
+    # Now, figure out which light filter belongs to which light
+    for light_prim, light_ob in light_prims:
+        light_api = UsdLux.LightAPI(light_prim)
+        filters_rel = light_api.GetFiltersRel()
+        if not filters_rel:
+            continue
+        targets = filters_rel.GetTargets()
+        for target_path in targets:
+            filter_ob = usd_path_to_blender_ob.get(str(target_path))
+            if filter_ob:
+                lf_item = light_ob.data.renderman.light_filters.add()
+                lf_item.linked_filter_ob = filter_ob
+                rfb_log().info(f"Linked filter '{filter_ob.name}' to light '{light_ob.name}'")
+            else:
+                rfb_log().warning(f"Light filter target not found: {target_path}")
 
     return light_count
 
@@ -962,6 +1012,17 @@ def _get_usd_light_type(prim):
 
     return None
 
+def _get_usd_lightfilter_type(prim):
+    """Determine if a prim is a light filter and return its type string.
+
+    Returns:
+        str or None: e.g. 'PxrCookieLightFilter'
+    """    
+    type_name = prim.GetTypeName()
+    if type_name in USD_LIGHTFILTER_TYPE_MAP:
+        return type_name
+    return None
+
 
 def _set_light_params_from_usd(prim, light_node, usd_light_type):
     """Read USD light attributes and set them on the RenderMan light node.
@@ -979,6 +1040,8 @@ def _set_light_params_from_usd(prim, light_node, usd_light_type):
     # Use UsdShade.Shader interface to read inputs
     shader = UsdShade.Shader(prim)
 
+    ri_lightfilter_prefix = 'ri:lightFilter:'
+
     for inp in shader.GetInputs():
         inp_name = inp.GetBaseName()
         value = inp.Get()
@@ -991,6 +1054,8 @@ def _set_light_params_from_usd(prim, light_node, usd_light_type):
         if not rman_param:
             # Try direct name match (some params have same name)
             rman_param = inp_name
+            if rman_param.startswith(ri_lightfilter_prefix):
+                rman_param = rman_param[len(ri_lightfilter_prefix):]
 
         # Convert value
         value_info = _convert_usd_value(value, inp.GetTypeName())
@@ -999,12 +1064,19 @@ def _set_light_params_from_usd(prim, light_node, usd_light_type):
 
         converted = value_info['value']
 
+        asset_path_convert = False
         # Handle texture file paths specially (AssetPath)
-        if inp_name == 'texture:file' and isinstance(converted, str):
-            rman_param = 'lightColorMap'
+        if isinstance(converted, str):
+            if inp_name == 'texture:file':
+                rman_param = 'lightColorMap'
+                asset_path_convert = True
+            elif converted.startswith('@') and converted.endswith('@'):
+                asset_path_convert = True
+        
+        if asset_path_convert:
             # Resolve relative paths against the USD file's directory
             if converted and not os.path.isabs(converted):
-                converted = os.path.normpath(os.path.join(usd_dir, converted))
+                converted = os.path.normpath(os.path.join(usd_dir, converted))            
 
         # Set on node
         if hasattr(light_node, rman_param):
@@ -1016,41 +1088,49 @@ def _set_light_params_from_usd(prim, light_node, usd_light_type):
 
 
 def _set_transform_from_usd(prim, blender_object):
-    """Read the USD prim's local transform and apply it to a Blender object.
+    """Read the USD prim's world transform and apply it to a Blender object,
+    converting from the USD stage's coordinate system to Blender's Z-up system.
 
     Args:
         prim: USD prim with transform ops
         blender_object: Blender object to set transform on
     """
-    
-    xformable = UsdGeom.Xformable(prim)
-    if not xformable:
-        return
 
-    # Get the local transformation matrix
+    xformable = UsdGeom.Xformable(prim)
+    #if not xformable:
+    #    return
+
+    # Use the full local-to-world transform so that parent xforms are included
     try:
-        xform_matrix = xformable.GetLocalTransformation()
+        xform_matrix = xformable.ComputeLocalToWorldTransform(Usd.TimeCode.Default())
     except:
-        # Try computing from ordered xform ops
-        try:
-            ops = xformable.GetOrderedXformOps()
-            if not ops:
-                return
-            # Use ComputeLocalToWorldTransform at default time
-            xform_matrix = xformable.ComputeLocalToWorldTransform(0)
-        except:
-            return
+        return
 
     if xform_matrix is None:
         return
 
     # Convert USD 4x4 matrix (row-major Gf.Matrix4d) to Blender Matrix
+    # by transposing from row-vector to column-vector convention
     bl_matrix = mathutils.Matrix((
         (xform_matrix[0][0], xform_matrix[1][0], xform_matrix[2][0], xform_matrix[3][0]),
         (xform_matrix[0][1], xform_matrix[1][1], xform_matrix[2][1], xform_matrix[3][1]),
         (xform_matrix[0][2], xform_matrix[1][2], xform_matrix[2][2], xform_matrix[3][2]),
         (xform_matrix[0][3], xform_matrix[1][3], xform_matrix[2][3], xform_matrix[3][3]),
     ))
+
+    # If the USD stage is Y-up, convert to Blender's Z-up coordinate system.
+    # Left-multiplying converts world coordinates while preserving the
+    # object's local frame (so light emission direction stays correct).
+    stage = prim.GetStage()
+    up_axis = UsdGeom.GetStageUpAxis(stage)
+    if up_axis == UsdGeom.Tokens.y:
+        y_to_z = mathutils.Matrix((
+            (1, 0,  0, 0),
+            (0, 0, -1, 0),
+            (0, 1,  0, 0),
+            (0, 0,  0, 1),
+        ))
+        bl_matrix = y_to_z @ bl_matrix
 
     blender_object.matrix_world = bl_matrix
 
