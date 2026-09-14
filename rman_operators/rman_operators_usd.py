@@ -76,6 +76,9 @@ class PRMAN_OT_ImportUSDAssets(bpy.types.Operator):
             except Exception as e:
                 rfb_log().warning(f"Light import error: {e}")
 
+        # Import sample/display filters
+        import_filters(stage, context)
+
         # Apply rman attributes USD to matching Blender meshes
         mesh_count = 0
         if stage:
@@ -806,14 +809,6 @@ USD_LIGHT_TYPE_MAP = {
     'CylinderLight': 'PxrCylinderLight',
 }
 
-USD_LIGHTFILTER_TYPE_MAP = [
-    "PxrBarnLightFilter",
-    "PxrCookieLightFilter",
-    "PxrIntMultLightFilter",
-    "PxrRampLightFilter",
-    "PxrRodLightFilter"
-]
-
 # Map USD light input names to RenderMan light node property names
 USD_LIGHT_PARAM_MAP = {
     'intensity': 'intensity',
@@ -851,6 +846,7 @@ def import_lights_from_usd(stage, context):
     light_count = 0
     usd_path_to_blender_ob = {}   # {usd_prim_path_str: blender_object}
     light_prims = []              # [(usd_prim, blender_object)]
+
 
     # First, create all the lights and light filters
     for prim in stage.Traverse():
@@ -1018,6 +1014,10 @@ def _get_usd_lightfilter_type(prim):
     Returns:
         str or None: e.g. 'PxrCookieLightFilter'
     """    
+    from .. import rman_bl_nodes
+
+    USD_LIGHTFILTER_TYPE_MAP = [n.name for n in rman_bl_nodes.__RMAN_LIGHTFILTER_NODES__]
+
     type_name = prim.GetTypeName()
     if type_name in USD_LIGHTFILTER_TYPE_MAP:
         return type_name
@@ -1133,6 +1133,107 @@ def _set_transform_from_usd(prim, blender_object):
         bl_matrix = y_to_z @ bl_matrix
 
     blender_object.matrix_world = bl_matrix
+
+def import_filters(stage, context):
+    from ..rfb_utils import shadergraph_utils
+    from .. import rman_bl_nodes
+
+    USD_DISPLAYFILTER_TYPE_MAP = [n.name for n in rman_bl_nodes.__RMAN_DISPLAYFILTER_NODES__]
+    USD_SAMPLEFILTER_TYPE_MAP = [n.name for n in rman_bl_nodes.__RMAN_SAMPLEFILTER_NODES__]    
+
+    world = context.scene.world
+    nt = world.node_tree
+
+    for prim in stage.Traverse():
+        type_name = prim.GetTypeName()
+        if type_name in USD_DISPLAYFILTER_TYPE_MAP:
+            output = shadergraph_utils.find_node(world, 'RendermanDisplayfiltersOutputNode')
+            idx = 0
+            if not output:
+                bpy.ops.material.rman_add_displayfilters_nodetree('EXEC_DEFAULT')
+                output = shadergraph_utils.find_node(world, 'RendermanDisplayfiltersOutputNode')
+            else:
+                bpy.ops.node.rman_add_displayfilter_node_socket('EXEC_DEFAULT')
+                idx = len(output.inputs)-1
+            newnode = nt.nodes.new('%sDisplayfilterNode' % type_name)
+            newnode.select = False
+            newnode.location = output.location
+            newnode.location[0] -= 300
+            nt.links.new(newnode.outputs[0], output.inputs[idx])
+            _set_filter_params_from_usd(prim, newnode)
+
+        elif type_name in USD_SAMPLEFILTER_TYPE_MAP:
+            output = shadergraph_utils.find_node(world, 'RendermanSamplefiltersOutputNode')
+            idx = 0
+            if not output:
+                bpy.ops.material.rman_add_samplefilters_nodetree('EXEC_DEFAULT')   
+                output = shadergraph_utils.find_node(world, 'RendermanSamplefiltersOutputNode')         
+            else:
+                bpy.ops.node.rman_add_samplefilter_node_socket('EXEC_DEFAULT')   
+                idx = len(output.inputs)-1
+            newnode = nt.nodes.new('%sSamplefilterNode' % type_name)
+            newnode.select = False
+            newnode.location = output.location
+            newnode.location[0] -= 300        
+            nt.links.new(newnode.outputs[0], output.inputs[idx])         
+            _set_filter_params_from_usd(prim, newnode)   
+
+def _set_filter_params_from_usd(prim, light_node):
+    """Read USD light attributes and set them on the RenderMan light node.
+
+    Args:
+        prim: USD light prim
+        light_node: Blender RenderMan light shader node
+    """
+
+    # Get the USD file directory for resolving relative paths
+    stage = prim.GetStage()
+    usd_dir = os.path.dirname(stage.GetRootLayer().realPath)
+
+    # Use UsdShade.Shader interface to read inputs
+    shader = UsdShade.Shader(prim)
+
+    ri_prefix = 'ri:'
+
+    for inp in shader.GetInputs():
+        inp_name = inp.GetBaseName()
+        value = inp.Get()
+
+        if value is None:
+            continue
+
+        rman_param = inp_name
+        if rman_param.startswith(ri_prefix):
+            rman_param = rman_param[len(ri_prefix):]        
+
+        # Convert value
+        value_info = _convert_usd_value(value, inp.GetTypeName())
+        if value_info is None:
+            continue
+
+        converted = value_info['value']
+
+        asset_path_convert = False
+        # Handle texture file paths specially (AssetPath)
+        if isinstance(converted, str):
+            if inp_name == 'texture:file':
+                rman_param = 'lightColorMap'
+                asset_path_convert = True
+            elif converted.startswith('@') and converted.endswith('@'):
+                asset_path_convert = True
+        
+        if asset_path_convert:
+            # Resolve relative paths against the USD file's directory
+            if converted and not os.path.isabs(converted):
+                converted = os.path.normpath(os.path.join(usd_dir, converted))            
+
+        # Set on node
+        if hasattr(light_node, rman_param):
+            try:
+                setattr(light_node, rman_param, converted)
+                rfb_log().debug(f"  Set {rman_param} = {converted}")
+            except (TypeError, AttributeError) as e:
+                rfb_log().debug(f"  Could not set {rman_param}: {e}") 
 
 
 # ==========================================================================
