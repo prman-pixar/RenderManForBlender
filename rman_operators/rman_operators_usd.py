@@ -993,9 +993,11 @@ def _set_light_params_from_usd(prim, light_node, usd_light_type):
             rman_param = inp_name
 
         # Convert value
-        converted = _convert_usd_value(value, inp.GetTypeName())
-        if converted is None:
+        value_info = _convert_usd_value(value, inp.GetTypeName())
+        if value_info is None:
             continue
+
+        converted = value_info['value']
 
         # Handle texture file paths specially (AssetPath)
         if inp_name == 'texture:file' and isinstance(converted, str):
