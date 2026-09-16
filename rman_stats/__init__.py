@@ -251,6 +251,10 @@ class RfBStatsManager(object):
 
 
     def boot_strap(self):
+        # add a small delay before calling requestConnectionToServerId
+        # we need to wait until our server ID has been registered with the broker
+        time.sleep(1.0)
+
         # Request the connection then loop until connected or there is an error
         self.mgr.requestConnectionToServerId(self.web_socket_server_id)
         while not self.mgr.isConnected():

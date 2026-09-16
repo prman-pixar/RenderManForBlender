@@ -1500,6 +1500,10 @@ class RmanRender(object):
             self.bl_engine.report({'ERROR'}, 'Could not connect to the stats server. Aborting...' )
             self.stop_render(stop_draw_thread=False)
             self.del_bl_engine()
+            if self.progress_bar_app:
+                self.progress_bar_app.quit()
+                self.progress_bar_app = None
+                self.progress_bar_window = None 
             return False
 
         try:
