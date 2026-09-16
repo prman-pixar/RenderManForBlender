@@ -251,12 +251,12 @@ class RfBStatsManager(object):
 
 
     def boot_strap(self):
-        
+        # Request the connection then loop until connected or there is an error
+        self.mgr.requestConnectionToServerId(self.web_socket_server_id)
         while not self.mgr.isConnected():
             if self.boot_strap_thread_kill:
                 rfb_log().debug("Bootstrap thread killed")
                 return
-            self.mgr.requestConnectionToServerId(self.web_socket_server_id) # keep trying to connect
             time.sleep(0.1)
             if self.mgr.failedToConnect():
                 rfb_log().debug('Failed to connect to stats server: %s' % self.mgr.connectionStatusString())
