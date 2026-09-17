@@ -68,7 +68,7 @@ class RmanPointCloudTranslator(RmanTranslator):
         bl_attributes = self.get_attributes_for_points(ob)
         velocity = bl_attributes.get('velocity', None)          
         
-        npoints = int(len(P)/3)
+        npoints = len(P)
         rman_sg_pointcloud.sg_pointcloud.Define(npoints)
         rman_sg_pointcloud.npoints = npoints
 
