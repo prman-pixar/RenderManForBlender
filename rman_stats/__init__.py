@@ -16,6 +16,9 @@ RFB_STATS_MANAGER = None
 PROCESS_EVENTS_LIMIT = 50000
 PROCESS_EVENTS_TIME = 10
 
+BROKER_HOST = "127.0.0.1" # default broker running locally
+BROKER_PORT = 9823
+
 LIVE_METRICS = [
     ["/rman/riley.variant", "Variant"],
     ["/system.processTime", "CPU%"],
@@ -251,11 +254,36 @@ class RfBStatsManager(object):
 
 
     def boot_strap(self):
-        # add a small delay before calling requestConnectionToServerId
-        # we need to wait until our server ID has been registered with the broker
-        time.sleep(1.0)
+        from rman import WebSocket
+
+        # make sure our server ID has been registered with the broker
+        rfb_log().debug("Calling stats broker to look for: %s" % self.web_socket_server_id)
+        ba = WebSocket.WebSocketBrokerAccessor(BROKER_HOST, BROKER_PORT)
+        server_found = False
+        while not server_found:
+            if self.boot_strap_thread_kill:
+                rfb_log().debug("Bootstrap thread killed")
+                return    
+            rfb_log().debug("Getting current status from broker")
+            status = WebSocket.BrokerStatus(ba)
+            broker_list = status.splitlines()
+            if len(broker_list) > 2:
+                # Skip status
+                status = broker_list.pop(0)
+                # Skip the extra "idle shutdown time" message
+                broker_list.pop(0)
+                # Now, look for our server in the list
+                for entry in broker_list:
+                    server = entry.split(':')[0].strip() # split server and port
+                    rfb_log().debug("    %s" % server)
+                    if server == self.web_socket_server_id:
+                        rfb_log().debug("        Found our server. Exiting loop.")
+                        server_found = True
+                        break
+            time.sleep(0.5)
 
         # Request the connection then loop until connected or there is an error
+        rfb_log().debug("Calling requestConnectionToServerId with (%s)" % self.web_socket_server_id)
         self.mgr.requestConnectionToServerId(self.web_socket_server_id)
         while not self.mgr.isConnected():
             if self.boot_strap_thread_kill:
