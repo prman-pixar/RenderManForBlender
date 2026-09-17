@@ -1574,7 +1574,8 @@ def draw_barn_light_filter(ob, light_shader, light_shader_name):
     radius = 1.0
     if light_shader_name in ['PxrGoboLightFilter', 'PxrCookieLightFilter']:
         radius = 0.0
-    _BARN_LIGHT_DRAW_HELPER_.update_input_params(ob, radius)
+    filter_to_world = Matrix(ob.matrix_world) @ __MTX_Y_180__
+    _BARN_LIGHT_DRAW_HELPER_.update_input_params(ob, radius, filter_to_world)
     vtx_buffer = _BARN_LIGHT_DRAW_HELPER_.vtx_buffer()
 
     pts = [m @ Vector(pt) for pt in vtx_buffer ]
