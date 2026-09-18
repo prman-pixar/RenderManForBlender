@@ -431,8 +431,11 @@ class PRMAN_OT_Viewport_Enhance(bpy.types.Operator):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.x = -1
-        self.y = -1
+        self.x = 0.0
+        self.y = 0.0
+        self.prev_x = 0.0
+        self.zoom = 1.0
+        self.do_ctrl_drag = False
 
     def __del__(self):
         pass
@@ -454,26 +457,31 @@ class PRMAN_OT_Viewport_Enhance(bpy.types.Operator):
         help += "\nvignetting will be scaled accordingly.  Intentionally does not"
         help += "\naffect level-of-detail, dicing, displacement, or MIP map levels."
         help += "\n\nLeft click on the region you want to embiggen. Right click to reset the zoom."
+        help += "\n\nCtrl + holding left mouse button and dragging to zoom in and out interactively."
+        help += "\n(can also be done with Ctrl + middle mouse wheel)."
         help += "\n\nEnter to simply exit out of the operator, and keep the current zoom. Esc to exit and reset the zoom."
         return help
 
-    def get_zoom_factor(self):
+    def get_zoom_factor_pref(self):
         zoom_factor = float(get_pref('rman_enhance_zoom_factor'))
         return zoom_factor
 
     def execute(self, context):
         rman_render = RmanRender.get_rman_render()
-        rman_render.rman_scene_sync.update_enhance(context, self.x, self.y, self.get_zoom_factor())
+        rman_render.rman_scene_sync.update_enhance(context, self.x, self.y, self.zoom)
 
         return {'RUNNING_MODAL'}
 
     def reset(self, context):
         rman_render = RmanRender.get_rman_render()
+        self.x = 0.0
+        self.y = 0.0
+        self.zoom = 1.0
         rman_render.rman_scene_sync.update_enhance(context, 0.0, 0.0, 1.0)
 
     def call_upate(self, context, x, y):
         rman_render = RmanRender.get_rman_render()
-        rman_render.rman_scene_sync.update_enhance(context, x, y, self.get_zoom_factor())
+        rman_render.rman_scene_sync.update_enhance(context, x, y, self.zoom)
 
     def modal(self, context, event):
         x = event.mouse_region_x
@@ -483,17 +491,59 @@ class PRMAN_OT_Viewport_Enhance(bpy.types.Operator):
 
         if (x < 0 or y < 0) or (x > region.width or y > region.height):
             return {'RUNNING_MODAL'}
-
-        region_height = region.height
-        self.x = x
-        self.y = region.height - y
+        
+        if event.ctrl:
+            context.window.cursor_modal_set('SCROLL_XY')
+            if event.type == 'LEFTMOUSE':
+                if event.value == "PRESS":
+                    self.prev_x = x
+                    self.do_ctrl_drag = True
+                else:
+                    self.do_ctrl_drag = False
+                return self.execute(context)
+            elif event.type == 'MOUSEMOVE' and self.do_ctrl_drag:
+                if self.zoom == 1.0:
+                    self.x = x
+                    self.y = region.height - y
+                delta = x - self.prev_x
+                self.prev_x = x
+                self.zoom += delta * 0.1
+                if self.zoom < 1.0:
+                    self.zoom = 1.0
+                if self.zoom > 10.0:
+                    self.zoom = 10.0                    
+                return self.execute(context)                
+                
+            elif event.type == 'WHEELUPMOUSE':
+                self.do_ctrl_drag = False
+                if self.zoom == 1.0:
+                    self.x = x
+                    self.y = region.height - y
+                self.zoom += 1.0
+                if self.zoom < 1.0:
+                    self.zoom = 1.0
+                return self.execute(context)
+            
+            elif event.type == 'WHEELDOWNMOUSE':
+                self.do_ctrl_drag = False
+                self.zoom -= 1.0
+                if self.zoom > 10.0:
+                    self.zoom = 10.0
+                return self.execute(context)    
+            return {'RUNNING_MODAL'}   
+        else:
+            self.do_ctrl_drag = False
+            context.window.cursor_modal_set('EYEDROPPER')    
 
         if event.type == 'LEFTMOUSE':
-            if event.value == 'PRESS':
+            if event.value == 'RELEASE':
+                self.x = x
+                self.y = region.height - y
+                self.zoom = self.get_zoom_factor_pref()
                 return self.execute(context)
 
         elif event.type == 'RIGHTMOUSE':
-            if event.value == 'PRESS':
+            if event.value == 'RELEASE':
                 self.reset(context)
                 return {'RUNNING_MODAL'}
 
