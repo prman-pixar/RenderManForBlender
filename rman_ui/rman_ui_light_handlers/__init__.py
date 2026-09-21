@@ -820,9 +820,6 @@ def draw_solid(ob, pts, mtx, uvs=list(), indices=None, tex='', col=None):
     if bpy.context.space_data.shading.type in ['WIREFRAME', 'RENDERED']:
         return
 
-    if rm.is_rman_viewport_rendering:
-        return    
-
     if not prefs_utils.get_pref('rman_viewport_draw_lights_textured'):
         return
     
