@@ -1471,7 +1471,8 @@ class RmanRender(object):
 
         time_start = time.time()   
         if self.progress_bar_window:
-            self.progress_bar_window.time_start = time_start       
+            self.progress_bar_window.time_start = time_start 
+            self.progress_bar_app.processEvents()      
 
         config = rman.Types.RtParamList()
         render_config = rman.Types.RtParamList()
@@ -1510,10 +1511,7 @@ class RmanRender(object):
             self.rman_scene_sync.sg_scene = self.sg_scene
             rfb_log().info("Parsing scene...")        
             self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-            self.start_export_stats_thread()    
-
-            if self.progress_bar_app:
-                self.progress_bar_app.processEvents()    
+            self.start_export_stats_thread()     
 
             # start an app timer function to peridodically call engine.tag_redaw()
             # NOTE: this used to by a python thread, but because of RMAN-24005
