@@ -192,6 +192,12 @@ def prototype_key(ob):
                     if data_ob.original.data:
                         return '%s-CURVES-DATA' % data_ob.original.data.name_full
                     return '%s-CURVES-DATA' % ob.object.data.name_full
+                elif isinstance(ob.object.data, bpy.types.PointCloud):
+                    # see below about gpu_acceleration bug
+                    data_ob = bpy.data.objects[ob.object.name]
+                    if data_ob.original.data:
+                        return '%s-POINTCLOUD-DATA' % data_ob.original.data.name_full
+                    return '%s-POINTCLOUD-DATA' % ob.object.data.name_full                
                 else:
                     return '%s-%s-DATA' % (ob.object.type, ob.object.data.name_full)
             else:
@@ -221,7 +227,10 @@ def prototype_key(ob):
                 name is not unique when you have multiple Curves object.
                 '''
                 data_ob = bpy.data.objects[ob.object.name]
-                return '%s-CURVES-DATA' % data_ob.original.data.name_full            
+                return '%s-CURVES-DATA' % data_ob.original.data.name_full 
+            elif isinstance(ob.object.data, bpy.types.PointCloud):
+                data_ob = bpy.data.objects[ob.object.name]
+                return '%s-POINTCLOUD-DATA' % data_ob.original.data.name_full                           
             return '%s-%s-DATA' % (ob.object.type, ob.object.data.name_full)
         return '%s-%s-OBJECT' % (ob.object.type, ob.object.original.name_full)
     elif ob.data:
@@ -249,7 +258,14 @@ def prototype_key(ob):
             name is not unique when you have multiple Curves object.
             '''
             data_ob = bpy.data.objects[ob.name]
-            return '%s-CURVES-DATA' % data_ob.original.data.name_full   
+            return '%s-CURVES-DATA' % data_ob.original.data.name_full
+        elif isinstance(ob.data, bpy.types.PointCloud):
+            '''
+            Looks like a similar problem as above happens with Curves as well. The data block
+            name is not unique when you have multiple Curves object.
+            '''
+            data_ob = bpy.data.objects[ob.name]
+            return '%s-POINTCLOUD-DATA' % data_ob.original.data.name_full             
         return '%s-%s-DATA' % (ob.type, ob.original.data.original.name_full)
     return '%s-%s-OBJECT' % (ob.type, ob.original.name_full)
 
