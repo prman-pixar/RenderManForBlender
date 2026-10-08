@@ -1,0 +1,276 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<ui version="4.0">
+ <class>LightMixerLightCard</class>
+ <widget class="QFrame" name="LightMixerLightCard">
+  <property name="minimumSize"><size><width>400</width><height>116</height></size></property>
+  <property name="maximumSize"><size><width>16777215</width><height>350</height></size></property>
+  <layout class="QGridLayout" name="cardGrid">
+   <property name="leftMargin"><number>18</number></property>
+   <property name="topMargin"><number>10</number></property>
+   <property name="rightMargin"><number>12</number></property>
+   <property name="bottomMargin"><number>12</number></property>
+   <property name="horizontalSpacing"><number>14</number></property>
+   <property name="verticalSpacing"><number>5</number></property>
+
+   <!-- Row 0: icon | name | spacer | close -->
+   <item row="0" column="0">
+    <layout class="QHBoxLayout" name="headerLeftLayout">
+     <property name="spacing"><number>6</number></property>
+     <item>
+      <widget class="QLabel" name="lightIcon">
+       <property name="minimumSize"><size><width>20</width><height>20</height></size></property>
+       <property name="maximumSize"><size><width>20</width><height>20</height></size></property>
+       <property name="text"><string /></property>
+       <property name="alignment"><set>Qt::AlignCenter</set></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="lightName">
+       <property name="text"><string>PxrRectLight</string></property>
+       <property name="alignment"><set>Qt::AlignLeft|Qt::AlignVCenter</set></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item row="0" column="1" colspan="2">
+    <spacer name="headerSpacer">
+     <property name="orientation"><enum>Qt::Horizontal</enum></property>
+     <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+    </spacer>
+   </item>
+   <item row="0" column="3">
+    <layout class="QHBoxLayout" name="stateButtonsLayout">
+     <property name="spacing"><number>6</number></property>
+    </layout>
+   </item>
+
+   <!-- Row 1: labels -->
+   <item row="1" column="0">
+    <layout class="QHBoxLayout" name="leftLabelsRow">
+     <property name="spacing"><number>8</number></property>
+     <item><widget class="QLabel" name="muteSoloLabel"><property name="text"><string></string></property></widget></item>
+     <item><widget class="QLabel" name="colorLabel"><property name="text"><string>COLOR</string></property></widget></item>
+    </layout>
+   </item>
+   <item row="1" column="1">
+    <widget class="QLabel" name="intensityLabel">
+     <property name="text"><string>INTENSITY</string></property>
+    </widget>
+   </item>
+   <item row="1" column="2">
+    <widget class="QLabel" name="exposureLabel">
+     <property name="text"><string>EXPOSURE</string></property>
+    </widget>
+   </item>
+   <item row="1" column="3">
+    <widget class="QLabel" name="temperatureLabel">
+     <property name="text"><string>TEMPERATURE</string></property>
+    </widget>
+   </item>
+
+
+   <!-- Row 2: controls -->
+   <item row="2" column="0">
+    <layout class="QHBoxLayout" name="muteSoloColorLayout">
+     <property name="spacing"><number>4</number></property>
+     <item>
+      <widget class="QPushButton" name="muteButton">
+       <property name="text"><string>M</string></property>
+       <property name="checkable"><bool>true</bool></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="soloButton">
+       <property name="text"><string>S</string></property>
+       <property name="checkable"><bool>true</bool></property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="muteSoloColorSpacer">
+       <property name="orientation"><enum>Qt::Horizontal</enum></property>
+       <property name="sizeType"><enum>QSizePolicy::Fixed</enum></property>
+       <property name="sizeHint" stdset="0"><size><width>10</width><height>0</height></size></property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="colorButton">
+       <property name="minimumSize"><size><width>30</width><height>22</height></size></property>
+       <property name="maximumSize"><size><width>30</width><height>22</height></size></property>
+       <property name="text"><string /></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item row="2" column="1">
+    <layout class="QHBoxLayout" name="intensityControlLayout">
+     <property name="spacing"><number>8</number></property>
+     <item>
+      <widget class="QSlider" name="intensitySlider">
+       <property name="minimumSize"><size><width>60</width><height>0</height></size></property>
+       <property name="minimum"><number>0</number></property>
+       <property name="maximum"><number>20</number></property>
+       <property name="orientation"><enum>Qt::Horizontal</enum></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QDoubleSpinBox" name="intensityValue">
+       <property name="minimumSize"><size><width>50</width><height>26</height></size></property>
+       <property name="maximumSize"><size><width>72</width><height>26</height></size></property>
+       <property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property>
+       <property name="decimals"><number>2</number></property>
+       <property name="maximum"><double>100.0</double></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item row="2" column="2">
+    <layout class="QHBoxLayout" name="exposureControlLayout">
+     <property name="spacing"><number>8</number></property>
+     <item>
+      <widget class="QSlider" name="exposureSlider">
+       <property name="minimumSize"><size><width>60</width><height>0</height></size></property>
+       <property name="minimum"><number>-10</number></property>
+       <property name="maximum"><number>10</number></property>
+       <property name="orientation"><enum>Qt::Horizontal</enum></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QDoubleSpinBox" name="exposureValue">
+       <property name="minimumSize"><size><width>50</width><height>26</height></size></property>
+       <property name="maximumSize"><size><width>72</width><height>26</height></size></property>
+       <property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property>
+       <property name="decimals"><number>2</number></property>
+       <property name="minimum"><double>-100.0</double></property>
+       <property name="maximum"><double>100.0</double></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item row="2" column="3">
+    <layout class="QHBoxLayout" name="temperatureControlLayout">
+     <property name="spacing"><number>8</number></property>
+     <item>
+      <widget class="QSlider" name="temperatureSlider">
+       <property name="minimumSize"><size><width>60</width><height>0</height></size></property>
+       <property name="minimum"><number>1000</number></property>
+       <property name="maximum"><number>12000</number></property>
+       <property name="value"><number>6500</number></property>
+       <property name="orientation"><enum>Qt::Horizontal</enum></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QSpinBox" name="temperatureValue">
+       <property name="minimumSize"><size><width>50</width><height>26</height></size></property>
+       <property name="maximumSize"><size><width>80</width><height>26</height></size></property>
+       <property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property>
+       <property name="minimum"><number>1000</number></property>
+       <property name="maximum"><number>12000</number></property>
+       <property name="value"><number>6500</number></property>
+       <property name="suffix"><string> K</string></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <!-- Row 3: advanced toggle -->
+   <item row="3" column="0" colspan="4">
+    <widget class="QToolButton" name="advancedToggleButton">
+     <property name="minimumSize"><size><width>110</width><height>26</height></size></property>
+     <property name="maximumSize"><size><width>110</width><height>26</height></size></property>
+     <property name="text"><string>▸  LIGHT CONTROLS</string></property>
+     <property name="checkable"><bool>true</bool></property>
+     <property name="toolButtonStyle"><enum>Qt::ToolButtonTextOnly</enum></property>
+    </widget>
+   </item>
+   <!-- Row 4: advanced panel -->
+   <item row="4" column="0" colspan="4">
+    <widget class="QFrame" name="advancedPanel">
+     <property name="visible"><bool>false</bool></property>
+     <layout class="QGridLayout" name="advancedControlsLayout">
+      <property name="leftMargin"><number>10</number></property><property name="topMargin"><number>8</number></property><property name="rightMargin"><number>10</number></property><property name="bottomMargin"><number>8</number></property><property name="horizontalSpacing"><number>18</number></property><property name="verticalSpacing"><number>10</number></property>
+      <item row="0" column="0"><widget class="QWidget" name="rotationGroup" native="true">
+ <property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property>
+ <layout class="QVBoxLayout" name="rotationGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+  <item><widget class="QLabel" name="rotationLabel"><property name="text"><string>ROTATION</string></property></widget></item>
+  <item><layout class="QHBoxLayout" name="rotationControlLayout"><property name="spacing"><number>8</number></property>
+   <item><widget class="QSlider" name="rotationSlider"><property name="minimumSize"><size><width>40</width><height>18</height></size></property><property name="minimum"><number>0</number></property><property name="maximum"><number>360</number></property><property name="value"><number>180</number></property><property name="orientation"><enum>Qt::Horizontal</enum></property></widget></item>
+   <item><widget class="QSpinBox" name="rotationValue"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property><property name="maximum"><number>360</number></property><property name="value"><number>180</number></property><property name="suffix"><string>°</string></property></widget></item>
+  </layout></item>
+ </layout>
+</widget></item>
+      <item row="0" column="1"><widget class="QWidget" name="mapSatGroup" native="true">
+ <property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property>
+ <layout class="QVBoxLayout" name="mapSatGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+  <item><widget class="QLabel" name="mapSatLabel"><property name="text"><string>MAP SAT</string></property></widget></item>
+  <item><layout class="QHBoxLayout" name="mapSatControlLayout"><property name="spacing"><number>8</number></property>
+   <item><widget class="QSlider" name="mapSatSlider"><property name="minimumSize"><size><width>40</width><height>18</height></size></property><property name="minimum"><number>0</number></property><property name="maximum"><number>200</number></property><property name="value"><number>100</number></property><property name="orientation"><enum>Qt::Horizontal</enum></property></widget></item>
+   <item><widget class="QDoubleSpinBox" name="mapSatValue"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property><property name="decimals"><number>2</number></property><property name="maximum"><double>100.0</double></property><property name="value"><double>1.00</double></property></widget></item>
+  </layout></item>
+ </layout>
+</widget></item>
+      <item row="0" column="2"><widget class="QWidget" name="specAmountGroup" native="true">
+ <property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property>
+ <layout class="QVBoxLayout" name="specAmountGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+  <item><widget class="QLabel" name="specAmountLabel"><property name="text"><string>SPEC AMOUNT</string></property></widget></item>
+  <item><layout class="QHBoxLayout" name="specAmountControlLayout"><property name="spacing"><number>8</number></property>
+   <item><widget class="QSlider" name="specAmountSlider"><property name="minimumSize"><size><width>40</width><height>18</height></size></property><property name="minimum"><number>0</number></property><property name="maximum"><number>100</number></property><property name="value"><number>100</number></property><property name="orientation"><enum>Qt::Horizontal</enum></property></widget></item>
+   <item><widget class="QDoubleSpinBox" name="specAmountValue"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property><property name="decimals"><number>2</number></property><property name="maximum"><double>100.0</double></property><property name="value"><double>1.00</double></property></widget></item>
+  </layout></item>
+ </layout>
+</widget></item>
+      <item row="0" column="3"><widget class="QWidget" name="diffuseAmountGroup" native="true">
+ <property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property>
+ <layout class="QVBoxLayout" name="diffuseAmountGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+  <item><widget class="QLabel" name="diffuseAmountLabel"><property name="text"><string>DIFFUSE AMOUNT</string></property></widget></item>
+  <item><layout class="QHBoxLayout" name="diffuseAmountControlLayout"><property name="spacing"><number>8</number></property>
+   <item><widget class="QSlider" name="diffuseAmountSlider"><property name="minimumSize"><size><width>40</width><height>18</height></size></property><property name="minimum"><number>0</number></property><property name="maximum"><number>100</number></property><property name="value"><number>100</number></property><property name="orientation"><enum>Qt::Horizontal</enum></property></widget></item>
+   <item><widget class="QDoubleSpinBox" name="diffuseAmountValue"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property><property name="decimals"><number>2</number></property><property name="maximum"><double>100.0</double></property><property name="value"><double>1.00</double></property></widget></item>
+  </layout></item>
+ </layout>
+</widget></item>
+      <item row="1" column="0"><widget class="QWidget" name="intNearDistGroup" native="true">
+ <property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property>
+ <layout class="QVBoxLayout" name="intNearDistGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+  <item><widget class="QLabel" name="intNearDistLabel"><property name="text"><string>INT NEAR DIST</string></property></widget></item>
+  <item><layout class="QHBoxLayout" name="intNearDistControlLayout"><property name="spacing"><number>8</number></property>
+   <item><widget class="QSlider" name="intNearDistSlider"><property name="minimumSize"><size><width>40</width><height>18</height></size></property><property name="minimum"><number>0</number></property><property name="maximum"><number>100</number></property><property name="value"><number>0</number></property><property name="orientation"><enum>Qt::Horizontal</enum></property></widget></item>
+   <item><widget class="QDoubleSpinBox" name="intNearDistValue"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property><property name="decimals"><number>2</number></property><property name="maximum"><double>100.0</double></property><property name="value"><double>0.00</double></property></widget></item>
+  </layout></item>
+ </layout>
+</widget></item>
+      <item row="1" column="1"><widget class="QWidget" name="coneAngleGroup" native="true">
+ <property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property>
+ <layout class="QVBoxLayout" name="coneAngleGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+  <item><widget class="QLabel" name="coneAngleLabel"><property name="text"><string>CONE ANGLE</string></property></widget></item>
+  <item><layout class="QHBoxLayout" name="coneAngleControlLayout"><property name="spacing"><number>8</number></property>
+   <item><widget class="QSlider" name="coneAngleSlider"><property name="minimumSize"><size><width>40</width><height>18</height></size></property><property name="minimum"><number>0</number></property><property name="maximum"><number>180</number></property><property name="value"><number>90</number></property><property name="orientation"><enum>Qt::Horizontal</enum></property></widget></item>
+   <item><widget class="QSpinBox" name="coneAngleValue"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property><property name="maximum"><number>180</number></property><property name="value"><number>90</number></property><property name="suffix"><string>°</string></property></widget></item>
+  </layout></item>
+ </layout>
+</widget></item>
+      <item row="1" column="2"><widget class="QWidget" name="coneSoftnessGroup" native="true">
+ <property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property>
+ <layout class="QVBoxLayout" name="coneSoftnessGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+  <item><widget class="QLabel" name="coneSoftnessLabel"><property name="text"><string>CONE SOFTNESS</string></property></widget></item>
+  <item><layout class="QHBoxLayout" name="coneSoftnessControlLayout"><property name="spacing"><number>8</number></property>
+   <item><widget class="QSlider" name="coneSoftnessSlider"><property name="minimumSize"><size><width>40</width><height>18</height></size></property><property name="minimum"><number>0</number></property><property name="maximum"><number>100</number></property><property name="value"><number>20</number></property><property name="orientation"><enum>Qt::Horizontal</enum></property></widget></item>
+   <item><widget class="QDoubleSpinBox" name="coneSoftnessValue"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="buttonSymbols"><enum>QAbstractSpinBox::NoButtons</enum></property><property name="decimals"><number>2</number></property><property name="maximum"><double>100.0</double></property><property name="value"><double>0.20</double></property></widget></item>
+  </layout></item>
+ </layout>
+</widget></item>
+      <item row="1" column="3"><widget class="QWidget" name="normalizeGroup" native="true"><property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property><layout class="QVBoxLayout" name="normalizeGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><item><widget class="QLabel" name="normalizeLabel"><property name="text"><string>NORMALIZE</string></property></widget></item><item><widget class="QPushButton" name="normalizeButton"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="text"><string>ON</string></property><property name="checkable"><bool>true</bool></property></widget></item></layout></widget></item>
+      <item row="2" column="0"><widget class="QWidget" name="vizRefractGroup" native="true"><property name="minimumSize"><size><width>120</width><height>46</height></size></property><property name="maximumSize"><size><width>16777215</width><height>46</height></size></property><layout class="QVBoxLayout" name="vizRefractGroupLayout"><property name="spacing"><number>4</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><item><widget class="QLabel" name="vizRefractLabel"><property name="text"><string>VIZ REFRACT</string></property></widget></item><item><widget class="QPushButton" name="vizRefractButton"><property name="minimumSize"><size><width>44</width><height>24</height></size></property><property name="maximumSize"><size><width>64</width><height>24</height></size></property><property name="text"><string>ON</string></property><property name="checkable"><bool>true</bool></property></widget></item></layout></widget></item>
+     </layout>
+    </widget>
+   </item>
+
+   <property name="columnStretch">
+    <string>0,1,1,1</string>
+   </property>
+   <property name="rowStretch">
+    <string>0,0,0,0,1</string>
+   </property>
+  </layout>
+ </widget>
+ <resources />
+ <connections />
+</ui>

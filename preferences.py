@@ -875,8 +875,8 @@ class RendermanPreferences(AddonPreferences):
                     box.label(text="PySide6: Not installed", icon='ERROR')
                     box.operator("renderman.install_pyside6")                                                                                                                                                                                                                             
 
-        #if self.rman_ui_framework == "QT" and pystatus and pystatus.found:
-        #    col.prop(self, 'rman_show_wip_qt')
+        if self.rman_ui_framework == "QT" and pystatus and pystatus.found:
+            col.prop(self, 'rman_show_wip_qt')
             
         # Behavior Prefs
         row = layout.row()
