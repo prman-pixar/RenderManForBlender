@@ -839,8 +839,82 @@ def get_qt_lightmixer_class():
             elif e.button() == QtCore.Qt.LeftButton and self.parent:
                 self.parent.focus_light_card(self)
 
-            return super(LightMixerQtLightCard, self).mousePressEvent(e)                                
+            return super(LightMixerQtLightCard, self).mousePressEvent(e)  
 
+        def save_preset(self, params):
+            param = params.add()
+            param.type = "float"
+            param.name = "intensity"
+            param.value_float = getattr(self.light_shader, "intensity") 
+
+            param = params.add()
+            param.type = "float"
+            param.name = "exposure"
+            param.value_float = getattr(self.light_shader, "exposure") 
+
+            param = params.add()
+            param.type = "color"
+            param.name = self.color_param
+            param.value_color = (self._color.redF(), self._color.greenF(), self._color.blueF())
+
+            if hasattr(self.light_shader, "temperature"):
+                param = params.add()
+                param.type = "int"
+                param.name = "enableTemperature"
+                param.value_int = int(getattr(self.light_shader, "enableTemperature"))
+
+                param = params.add()
+                param.type = "float"
+                param.name = "temperature"
+                param.value_float = getattr(self.light_shader, "temperature")
+
+            if hasattr(self.light_shader, "diffuse"):
+                param = params.add()
+                param.type = "float"
+                param.name = "diffuse"
+                param.value_float = getattr(self.light_shader, "diffuse")     
+
+            if hasattr(self.light_shader, "specular"):
+                param = params.add()
+                param.type = "float"
+                param.name = "specular"
+                param.value_float = getattr(self.light_shader, "specular")      
+
+            if hasattr(self.light_shader, "colorMapSaturation"):
+                param = params.add()
+                param.type = "float"
+                param.name = "colorMapSaturation"
+                param.value_float = getattr(self.light_shader, "colorMapSaturation") 
+
+            if hasattr(self.light_shader, "intensityNearDist"):
+                param = params.add()
+                param.type = "float"
+                param.name = "intensityNearDist"
+                param.value_float = getattr(self.light_shader, "intensityNearDist")     
+
+            if hasattr(self.light_shader, "coneAngle"):
+                param = params.add()
+                param.type = "float"
+                param.name = "coneAngle"
+                param.value_float = getattr(self.light_shader, "coneAngle")          
+
+            if hasattr(self.light_shader, "coneSoftness"):
+                param = params.add()
+                param.type = "float"
+                param.name = "coneSoftness"
+                param.value_float = getattr(self.light_shader, "coneSoftness")     
+
+            if hasattr(self.light_shader, "areaNormalize"):
+                param = params.add()
+                param.type = "int"
+                param.name = "areaNormalize"
+                param.value_int = int(getattr(self.light_shader, "areaNormalize"))   
+
+            if hasattr(self.light_shader, "visibleInRefractionPath"):
+                param = params.add()
+                param.type = "int"
+                param.name = "visibleInRefractionPath"
+                param.value_int = int(getattr(self.light_shader, "visibleInRefractionPath"))
     class LightMixerQtWrapper(RmanQtWrapper):
         override_stylesheet = True
 
@@ -1051,6 +1125,8 @@ def get_qt_lightmixer_class():
             expanded = self._settings.value("expanded_cards") or []
             if not card_names:
                 return
+            if isinstance(card_names, str):
+                card_names = [card_names]
             for name in card_names:
                 ob = bpy.context.view_layer.objects.get(name)
                 if ob:
@@ -1418,6 +1494,8 @@ def get_qt_lightmixer_class():
                 self.lightcard_wdgts[ob.name] = light_card
                 self.my_layout.addWidget(light_card, 0, QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignLeft)
                 self._sync_card_widths()
+
+            return light_card
 
         def add_all_lights(self):
             context = bpy.context
@@ -2228,6 +2306,9 @@ def get_qt_lightmixer_class():
                 member.name = wdgt.ob.name
                 member.light_ob = wdgt.ob
 
+                # save params
+                wdgt.save_preset(member.params)
+
         def _load_preset(self):
             rm = bpy.context.scene.renderman
             names = [grp.name for grp in rm.light_mixer_groups if not grp.name.startswith("_rig_")]
@@ -2244,7 +2325,12 @@ def get_qt_lightmixer_class():
                     self.refresh_lights()
                     for member in grp.members:
                         if member.light_ob:
+                            light_shader = shadergraph_utils.get_light_node(member.light_ob)
+                            for param in member.params:
+                                if hasattr(light_shader, param.name):
+                                    setattr(light_shader, param.name, getattr(param, "value_%s" % param.type))
                             self.add_light(member.light_ob)
+                            
                     if self.refresh_btn: self.refresh_btn.setEnabled(True)
                     break
 
