@@ -246,7 +246,7 @@ class VIEW3D_MT_renderman_object_context_menu(Menu):
         layout.separator()
         layout.label(text='Groups')
         layout.menu('VIEW3D_MT_RM_Add_Selected_To_ObjectGroup_Menu', text='Trace Sets')     
-        layout.menu('VIEW3D_MT_RM_Add_Selected_To_LightMixer_Menu', text='Light Mixer Groups')  
+        layout.menu('VIEW3D_MT_RM_Add_Selected_To_LightMixer_Menu', text='Light Mixer')  
         layout.menu('VIEW3D_MT_RM_LightLinking_Menu', text='Light Linking') 
         layout.menu('VIEW3D_MT_RM_Volume_Aggregates_Menu', text='Volume Aggregates')  
         layout.separator()
