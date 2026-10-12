@@ -2310,6 +2310,17 @@ def get_qt_lightmixer_class():
 
                     line.installEventFilter(self._RenameKeyFilter(line, finish_rename))
                     # line.editingFinished.connect(finish_rename)
+            else:
+                # this is a light, remove it from the rig list
+                tree = self.scene_rig_tree
+                if not tree:
+                    return
+
+                light_name = item.data(0, QtCore.Qt.ItemDataRole.UserRole) or item.text(0)
+                parent = item.parent()
+                parent.removeChild(item)
+                self._return_light_to_scene_list(light_name)
+                self._save_rigs_to_blend()
 
         def _rig_item_renamed(self, item, column):
             self._save_rigs_to_blend()
@@ -2574,6 +2585,7 @@ def get_qt_lightmixer_class():
                          "Drag a light back to <b>Scene Lights</b> to unassign",
                          "<b>M</b> mutes all lights in a rig, <b>S</b> solos them",
                          "Double-click a rig name to rename it",
+                         "Double-click a light to remove it from the rig",
                          "Single-click a rig to load all its lights",
                          "Rigs are saved with the .blend file",
                      ]),
