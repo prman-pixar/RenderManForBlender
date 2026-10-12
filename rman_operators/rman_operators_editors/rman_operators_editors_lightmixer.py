@@ -1245,7 +1245,7 @@ def get_qt_lightmixer_class():
                         if old_name not in scene_light_names:
                             ob = next((o for o in bpy.context.scene.objects
                                        if (o.type == 'LIGHT' or shadergraph_utils.is_mesh_light(o))
-                                       and o.name not in scene_light_names or o.name == old_name), None)
+                                       and (o.name not in scene_light_names or o.name == old_name)), None)
                             if ob and ob.name != old_name and ob.name in scene_light_names:
                                 child.setText(0, ob.name)
                                 child.setData(0, QtCore.Qt.ItemDataRole.UserRole, ob.name)
@@ -1637,6 +1637,21 @@ def get_qt_lightmixer_class():
 
         # --- Light Rig panel methods ---
 
+        class _RenameKeyFilter(QtCore.QObject):
+            """This filter is needed to intercept the Enter/Return key
+            so that when renaming light rigs, the rigs panel doesn't collapse
+            """
+            def __init__(self, line_edit, callback):
+                super().__init__(line_edit)
+                self._callback = callback
+
+            def eventFilter(self, obj, event):                                                                                                                                                                                                                                                                                  
+                if (event.type() == QtCore.QEvent.KeyPress
+                        and event.key() in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter)):                                                                                                                                                                                                                                        
+                    self._callback()                                                                                                                                                                                                                                                                                            
+                    return True  # eat the event                                                                                                                                                                                                                                                                                
+                return False          
+
         class _RigDropFilter(QtCore.QObject):
             """Event filter that intercepts drops on the rig tree
             from the scene lights list."""
@@ -1644,9 +1659,11 @@ def get_qt_lightmixer_class():
             def __init__(self, mixer):
                 super().__init__(mixer)
                 self.mixer = mixer
+                self._hover_item = None
 
             def eventFilter(self, obj, event):
                 if event.type() == QtCore.QEvent.Drop:
+                    self._clear_hover()
                     self._handle_drop(event)
                     event.setDropAction(QtCore.Qt.IgnoreAction)
                     event.accept()
@@ -1655,9 +1672,46 @@ def get_qt_lightmixer_class():
                     event.acceptProposedAction()
                     return True
                 if event.type() == QtCore.QEvent.DragMove:
+                    self._update_hover(event)
                     event.acceptProposedAction()
                     return True
+                if event.type() == QtCore.QEvent.DragLeave:                                                                                                                                                                                                                                                                     
+                    self._clear_hover()                                                                                                                                                                                                                                                                                         
+                    return False                   
                 return False
+            
+            def _update_hover(self, event):                                                                                                                                                                                                                                                                                     
+                tree = self.mixer.scene_rig_tree                                                                                       
+                pos = event.position().toPoint() if hasattr(event, 'position') else event.pos()                                                                                                                                                                                                                                 
+                item = tree.itemAt(pos)                                                                                                                                                                                                                                                                                         
+                                                                                                                                                                                                                                                                                                                                
+                if item is self._hover_item:                                                                                                                                                                                                                                                                                    
+                    return                                                                                                                                                                                                                                                                                                      
+                                                                                                                                                                                                                                                                                                                                
+                self._clear_hover()                                                                                                                                                                                                                                                                                             
+                                                                                                                                                                                                                                                                                                                                
+                if item and self.mixer._is_rig_item(item):                                                                                                                                                                                                                                                                      
+                    self._hover_item = item                                                                                            
+                    # item.setBackground(0, QtGui.QBrush(QtGui.QColor("#0099FF")))                                                                                                                                                                                                                                                
+                    # Also tint the label if using a custom widget                                                                                                                                                                                                                                                              
+                    w = tree.itemWidget(item, 0)                                                                                                                                                                                                                                                                                
+                    if w and hasattr(w, '_name_label'):                                                                                                                                                                                                                                                                         
+                        w._name_label.setStyleSheet(                                                                                                                                                                                                                                                                            
+                            "color:#FFFFFF; font-family:Arial; font-size:11px; "                                                                                                                                                                                                                                                
+                            "background:#0099FF; border:none;"                                                                                                                                                                                                                                                              
+                        )                                                                                                                                                                                                                                                                                                       
+                                                                                                                                                                                                                                                                                                                                
+            def _clear_hover(self):                                                                                                                                                                                                                                                                                             
+                if self._hover_item is None:                                                                                                                                                                                                                                                                                    
+                    return                                                                                                                                                                                                                                                                                                      
+                self._hover_item.setBackground(0, QtGui.QBrush())                                                                      
+                w = self.mixer.scene_rig_tree.itemWidget(self._hover_item, 0)                                                                                                                                                                                                                                                   
+                if w and hasattr(w, '_name_label'):                                                                                                                                                                                                                                                                             
+                    w._name_label.setStyleSheet(                                                                                                                                                                                                                                                                                
+                        "color:#BFC3C6; font-family:Arial; font-size:11px; "                                                                                                                                                                                                                                                    
+                        "background:transparent; border:none;"                                                                                                                                                                                                                                                                  
+                    )                                                                                                                                                                                                                                                                                                           
+                self._hover_item = None              
 
             def _handle_drop(self, event):
                 mixer = self.mixer
@@ -2254,7 +2308,8 @@ def get_qt_lightmixer_class():
                         line.deleteLater()
                         self._save_rigs_to_blend()
 
-                    line.editingFinished.connect(finish_rename)
+                    line.installEventFilter(self._RenameKeyFilter(line, finish_rename))
+                    # line.editingFinished.connect(finish_rename)
 
         def _rig_item_renamed(self, item, column):
             self._save_rigs_to_blend()
