@@ -15,6 +15,7 @@ __oneK2__ = 1024.0*1024.0
 RFB_STATS_MANAGER = None
 PROCESS_EVENTS_LIMIT = 50000
 PROCESS_EVENTS_TIME = 10
+BOOTSTRAP_TIMEOUT = 10.0
 
 BROKER_HOST = "127.0.0.1" # default broker running locally
 BROKER_PORT = 9823
@@ -320,8 +321,8 @@ class RfBStatsManager(object):
 
         self.boot_strap_thread = threading.Thread(target=self.boot_strap)
         self.boot_strap_thread.start()
-        # wait 5 seconds
-        if not self.boot_strap_thread.join(5.0):
+        # wait BOOTSTRAP_TIMEOUT seconds
+        if not self.boot_strap_thread.join(BOOTSTRAP_TIMEOUT):
             # boostrap thread didn't stop, abort
             self.kill_boostap_thread() 
             if not self.mgr.isConnected():
