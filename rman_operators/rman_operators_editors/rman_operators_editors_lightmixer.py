@@ -324,6 +324,9 @@ def get_qt_lightmixer_class():
             self.mute_btn.toggled.connect(update_mute_icon)
             self.solo_btn.toggled.connect(update_solo_icon)
 
+            self.mute_btn.setChecked(self.ob.renderman.mute)
+            self.solo_btn.setChecked(self.ob.renderman.solo)
+
             # Close button with icon
             rfb_icon_dir = os.path.join(
                 os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
@@ -764,7 +767,7 @@ def get_qt_lightmixer_class():
         def solo_button_pushed(self, state):
             if self.ob:
                 if state:
-                    self.parent.update_solo(self.ob)
+                    # self.parent.update_solo(self.ob)
                     self.ob.renderman.solo = True
                 else:
                     self.ob.renderman.solo = False
@@ -1930,6 +1933,20 @@ def get_qt_lightmixer_class():
                     ob = bpy.context.scene.objects.get(name)
                     if ob and hasattr(ob, 'renderman'):
                         setattr(ob.renderman, attr, value)
+                        ob.update_tag()
+                        
+            # refresh light cards
+            rig_key = "rig:" + self._get_rig_name(item)
+            light_names = self._collect_descendant_lights(item)
+            if light_names:
+                self._save_expanded_state()
+                self.refresh_lights()
+                for light_name in light_names:
+                    ob = bpy.context.view_layer.objects.get(light_name)
+                    if ob:
+                        self.add_light(ob)
+                self._restore_expanded_state(rig_key)
+                if self.refresh_btn: self.refresh_btn.setEnabled(True)
 
         def _collect_all_descendant_lights_and_remove(self, item):
             lights = []
