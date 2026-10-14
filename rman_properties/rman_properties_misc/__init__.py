@@ -24,6 +24,33 @@ class RendermanUserTokenGroup(bpy.types.PropertyGroup):
     name: StringProperty(name="Name", default="")
     value: StringProperty(name="Value", default="")
 
+class RENDERMAN_UL_Array_List(bpy.types.UIList):
+
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        layout.label(text=item.name)
+
+class RendermanArrayGroup(bpy.types.PropertyGroup):
+    name: StringProperty(name="Name", default="")
+    type: EnumProperty(name="Type",
+        items=[
+              ('float', 'float', ''),
+               ('int', 'int', ''),
+               ('string', 'string', ''),
+               ('color', 'color', ''),
+               ('vector', 'vector', ''),
+               ('normal', 'normal', ''),
+               ('point', 'point', '')
+        ])
+
+    value_float: FloatProperty(name="Value", default=0.0)
+    value_int: IntProperty(name="Value", default=0)
+    value_string: StringProperty(name="Value", default="")
+    value_color: FloatVectorProperty(name="Value", default=(1.0,1.0,1.0), size=3, subtype="COLOR")
+    value_vector: FloatVectorProperty(name="Value", default=(0.0,0.0,0.0), size=3, subtype="NONE")
+    value_normal: FloatVectorProperty(name="Value", default=(0.0,0.0,0.0), size=3, subtype="NONE")
+    value_point: FloatVectorProperty(name="Value", default=(0.0,0.0,0.0), size=3, subtype="XYZ")                                                            
+
+
 class RendermanLightPointer(bpy.types.PropertyGroup):
     def validate_light_obj(self, ob):
         if shadergraph_utils.is_rman_light(ob, include_light_filters=True):
@@ -31,7 +58,8 @@ class RendermanLightPointer(bpy.types.PropertyGroup):
         return False
 
     name: StringProperty(name="name")
-    light_ob: PointerProperty(type=bpy.types.Object, poll=validate_light_obj)               
+    light_ob: PointerProperty(type=bpy.types.Object, poll=validate_light_obj)
+    params: CollectionProperty(type=RendermanArrayGroup, name="params")               
 
 class RendermanLightGroup(bpy.types.PropertyGroup):
     def update_name(self, context):
@@ -220,32 +248,6 @@ class RendermanReferencePoseNormalsPrimVars(bpy.types.PropertyGroup):
                                 default=(0,0, 0), size=3,
                                 subtype="XYZ")            
 
-class RENDERMAN_UL_Array_List(bpy.types.UIList):
-
-    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        layout.label(text=item.name)
-
-class RendermanArrayGroup(bpy.types.PropertyGroup):
-    name: StringProperty(name="Name", default="")
-    type: EnumProperty(name="Type",
-        items=[
-              ('float', 'float', ''),
-               ('int', 'int', ''),
-               ('string', 'string', ''),
-               ('color', 'color', ''),
-               ('vector', 'vector', ''),
-               ('normal', 'normal', ''),
-               ('point', 'point', '')
-        ])
-
-    value_float: FloatProperty(name="Value", default=0.0)
-    value_int: IntProperty(name="Value", default=0)
-    value_string: StringProperty(name="Value", default="")
-    value_color: FloatVectorProperty(name="Value", default=(1.0,1.0,1.0), size=3, subtype="COLOR")
-    value_vector: FloatVectorProperty(name="Value", default=(0.0,0.0,0.0), size=3, subtype="NONE")
-    value_normal: FloatVectorProperty(name="Value", default=(0.0,0.0,0.0), size=3, subtype="NONE")
-    value_point: FloatVectorProperty(name="Value", default=(0.0,0.0,0.0), size=3, subtype="XYZ")                                                            
-
 class Tab_CollectionGroup(bpy.types.PropertyGroup):
 
     #################
@@ -296,6 +298,8 @@ classes = [
     RendermanBlColorRamp,
     RendermanBlFloatRamp,
     RendermanUserTokenGroup,
+    RENDERMAN_UL_Array_List,
+    RendermanArrayGroup,    
     RendermanLightPointer,
     RendermanLightGroup,
     RendermanObjectPointer,
@@ -306,8 +310,6 @@ classes = [
     RendermanReferencePosePrimVars,
     RendermanReferencePoseNormalsPrimVars,
     Tab_CollectionGroup,
-    RENDERMAN_UL_Array_List,
-    RendermanArrayGroup
 ]
 
 def register():

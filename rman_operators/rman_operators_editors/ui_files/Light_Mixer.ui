@@ -1,0 +1,382 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<ui version="4.0">
+ <class>RenderManLightMixer</class>
+ <widget class="QWidget" name="RenderManLightMixer">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1600</width>
+    <height>945</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>RenderMan Light Mixer</string>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <property name="leftMargin">
+    <number>20</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>16</number>
+   </property>
+   <property name="bottomMargin">
+    <number>10</number>
+   </property>
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="stretch">
+    <string>0,0,0,0,0,0,1,0,0,0</string>
+   </property>
+   <item>
+    <widget class="QWidget" name="menuContainer" native="true">
+     <layout class="QHBoxLayout" name="menuContainerLayout">
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <spacer name="menuGap">
+     <property name="orientation">
+      <enum>Qt::Vertical</enum>
+     </property>
+     <property name="sizeType">
+      <enum>QSizePolicy::Fixed</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>20</width>
+       <height>36</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+   <item>
+    <widget class="QLabel" name="lightBoxHeader">
+     <property name="minimumSize">
+      <size>
+       <width>175</width>
+       <height>24</height>
+      </size>
+     </property>
+     <property name="maximumSize">
+      <size>
+       <width>350</width>
+       <height>24</height>
+      </size>
+     </property>
+     <property name="text">
+      <string/>
+     </property>
+     <property name="alignment">
+      <set>Qt::AlignLeft|Qt::AlignVCenter</set>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <spacer name="headerGap">
+     <property name="orientation">
+      <enum>Qt::Vertical</enum>
+     </property>
+     <property name="sizeType">
+      <enum>QSizePolicy::Fixed</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>20</width>
+       <height>10</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+   <item>
+    <widget class="Line" name="headerLine">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <spacer name="contentTopGap">
+     <property name="orientation">
+      <enum>Qt::Vertical</enum>
+     </property>
+     <property name="sizeType">
+      <enum>QSizePolicy::Fixed</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>20</width>
+       <height>24</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+   <item>
+    <layout class="QGridLayout" name="bodyGrid">
+     <!--Column 0 is fixed by sceneLightsPanel only. Bottom controls span both columns so they cannot push the mixer right.--><property name="bottomMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="horizontalSpacing">
+      <number>14</number>
+     </property>
+     <property name="verticalSpacing">
+      <number>12</number>
+     </property>
+     <item row="0" column="0">
+      <widget class="QFrame" name="sceneRigPanel">
+       <property name="minimumSize">
+        <size>
+         <width>310</width>
+         <height>420</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>310</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <layout class="QVBoxLayout" name="sceneRigPanelLayout">
+        <property name="leftMargin"><number>12</number></property>
+        <property name="topMargin"><number>10</number></property>
+        <property name="rightMargin"><number>12</number></property>
+        <property name="bottomMargin"><number>10</number></property>
+        <property name="spacing"><number>8</number></property>
+        <item>
+         <widget class="QLabel" name="sceneRigTitle">
+          <property name="text"><string>LIGHT RIGS</string></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLineEdit" name="sceneRigFilter">
+          <property name="minimumSize"><size><width>0</width><height>26</height></size></property>
+          <property name="placeholderText"><string>Filter rigs...</string></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QTreeWidget" name="sceneRigTree"/>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="rigButtonsLayout">
+          <property name="spacing"><number>8</number></property>
+          <item>
+           <widget class="QPushButton" name="addRigButton">
+            <property name="minimumSize"><size><width>20</width><height>20</height></size></property>
+            <property name="maximumSize"><size><width>20</width><height>20</height></size></property>
+            <property name="text"><string>+</string></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="deleteRigButton">
+            <property name="minimumSize"><size><width>20</width><height>20</height></size></property>
+            <property name="maximumSize"><size><width>20</width><height>20</height></size></property>
+            <property name="text"><string>−</string></property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="rigButtonsSpacer">
+            <property name="orientation"><enum>Qt::Horizontal</enum></property>
+            <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+           </spacer>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="QFrame" name="sceneLightsPanel">
+       <property name="minimumSize">
+        <size>
+         <width>330</width>
+         <height>420</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>330</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <layout class="QVBoxLayout" name="sceneLightsPanelLayout">
+        <property name="leftMargin">
+         <number>12</number>
+        </property>
+        <property name="topMargin">
+         <number>10</number>
+        </property>
+        <property name="rightMargin">
+         <number>12</number>
+        </property>
+        <property name="bottomMargin">
+         <number>10</number>
+        </property>
+        <property name="spacing">
+         <number>8</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="sceneLightsTitle">
+          <property name="text">
+           <string>SCENE LIGHTS</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLineEdit" name="sceneLightsFilter">
+          <property name="minimumSize">
+           <size>
+            <width>0</width>
+            <height>26</height>
+           </size>
+          </property>
+          <property name="placeholderText">
+           <string>Filter lights...</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QListWidget" name="sceneLightsList"/>
+        </item>
+        <item>
+         <widget class="QLabel" name="sceneLightsCount">
+          <property name="text">
+           <string>0 RenderMan lights</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item row="0" column="2">
+      <widget class="QScrollArea" name="lightsScrollArea">
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>420</height>
+        </size>
+       </property>
+       <property name="widgetResizable">
+        <bool>true</bool>
+       </property>
+       <property name="horizontalScrollBarPolicy">
+        <enum>Qt::ScrollBarAlwaysOff</enum>
+       </property>
+       <property name="verticalScrollBarPolicy">
+        <enum>Qt::ScrollBarAsNeeded</enum>
+       </property>
+       <widget class="QWidget" name="lightsContainer">
+        <property name="geometry">
+         <rect>
+          <x>0</x>
+          <y>0</y>
+          <width>1200</width>
+          <height>620</height>
+         </rect>
+        </property>
+        <layout class="QVBoxLayout" name="lightsLayout">
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <property name="spacing">
+          <number>10</number>
+         </property>
+        </layout>
+       </widget>
+      </widget>
+     </item>
+     <property name="columnStretch">
+      <string>0,0,1</string>
+     </property>
+     <property name="rowStretch">
+      <string>1</string>
+     </property>
+    </layout>
+   </item>
+   <item>
+    <spacer name="footerGap">
+     <property name="orientation">
+      <enum>Qt::Vertical</enum>
+     </property>
+     <property name="sizeType">
+      <enum>QSizePolicy::Fixed</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>20</width>
+       <height>20</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+   <item>
+    <widget class="Line" name="footerLine">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="footerLayout">
+     <property name="spacing"><number>8</number></property>
+     <item>
+      <widget class="QLabel" name="renderManLogo">
+       <property name="minimumSize"><size><width>230</width><height>34</height></size></property>
+       <property name="maximumSize"><size><width>300</width><height>34</height></size></property>
+       <property name="text"><string/></property>
+       <property name="alignment"><set>Qt::AlignLeft|Qt::AlignBottom</set></property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="footerSpacer">
+       <property name="orientation"><enum>Qt::Horizontal</enum></property>
+       <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="helpButton">
+       <property name="minimumSize"><size><width>20</width><height>20</height></size></property>
+       <property name="maximumSize"><size><width>20</width><height>20</height></size></property>
+       <property name="text"><string/></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

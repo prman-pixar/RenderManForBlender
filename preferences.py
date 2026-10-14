@@ -623,7 +623,7 @@ class RendermanPreferences(AddonPreferences):
 
     rman_show_wip_qt: BoolProperty(
         name="Show WIP UI",
-        default=False,
+        default=True,
         description="Show WIP Qt UI. Not all of our UI have been completely converted to Qt. Turn this option off to go back to the native version, even if UI Framework is set to Qt."
     )
 
@@ -875,8 +875,8 @@ class RendermanPreferences(AddonPreferences):
                     box.label(text="PySide6: Not installed", icon='ERROR')
                     box.operator("renderman.install_pyside6")                                                                                                                                                                                                                             
 
-        #if self.rman_ui_framework == "QT" and pystatus and pystatus.found:
-        #    col.prop(self, 'rman_show_wip_qt')
+        if self.rman_ui_framework == "QT" and pystatus and pystatus.found:
+            col.prop(self, 'rman_show_wip_qt')
             
         # Behavior Prefs
         row = layout.row()

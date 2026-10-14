@@ -1226,22 +1226,11 @@ class RmanSceneSync(object):
     def update_solo_light(self, context):
         if not self.rman_render.rman_context.is_interactive_running():
             return        
-        # solo light has changed
+        # update solo light bool
         self.rman_scene.bl_scene = context.scene
         self.rman_scene.scene_solo_light = self.rman_scene.bl_scene.renderman.solo_light
                     
         with self.rman_scene.rman.SGManager.ScopedEdit(self.rman_scene.sg_scene):            
-            for light_ob in scene_utils.get_all_lights(self.rman_scene.bl_scene, include_light_filters=False):
-                light_ob.update_tag()
-
-    def update_un_solo_light(self, context):
-        if not self.rman_render.rman_context.is_interactive_running():
-            return        
-        # solo light has changed
-        self.rman_scene.bl_scene = context.scene
-        self.rman_scene.scene_solo_light = self.rman_scene.bl_scene.renderman.solo_light
-                    
-        with self.rman_scene.rman.SGManager.ScopedEdit(self.rman_scene.sg_scene):                                               
             for light_ob in scene_utils.get_all_lights(self.rman_scene.bl_scene, include_light_filters=False):
                 light_ob.update_tag()
 
