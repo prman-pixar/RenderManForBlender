@@ -1802,7 +1802,7 @@ def get_qt_lightmixer_class():
                                 w._name_label.setText(saved_name)
 
                     mixer._save_rigs_to_blend()
-                    return
+                    # return
 
                 # Find the nearest rig item for external drops
                 rig_item = None
