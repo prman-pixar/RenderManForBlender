@@ -301,8 +301,8 @@ class RmanEnvConfig(object):
             self.rman_tractor_path = os.path.join(tractor_dir, 'bin', 'tractor-spool')
 
     def get_blender_ocio_config(self):
-        # return rman's version filmic-blender OCIO config
-        ocioconfig = os.path.join(self.rmantree, 'lib', 'ocio', 'filmic-blender', 'config.ocio')
+        # return rman's version AgX OCIO config
+        ocioconfig = os.path.join(self.rmantree, 'lib', 'ocio', 'AgX', 'config.ocio')
 
         return ocioconfig            
 
@@ -315,7 +315,7 @@ class RmanEnvConfig(object):
             self.setenv('OCIO', self.get_blender_ocio_config())
         elif path == path_to_blender_ocio:
             # starting with blender 5.2, OCIO is now set by default to Blender's ocio config
-            # for now, fallback to our blender-filmic config
+            # for now, fallback to our AgX config
             self.setenv('OCIO', self.get_blender_ocio_config())
 
     def _set_rms_script_path(self):
