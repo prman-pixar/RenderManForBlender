@@ -73,8 +73,8 @@ QLabel#rotationLabel,QLabel#coneAngleLabel,QLabel#coneSoftnessLabel { color:#777
 /* v1.10.2 advanced-control UI prototype */
 QFrame#advancedPanel { background:#181818; border:none; }
 QFrame#advancedPanel QLabel { color:#8F9AA1; font-size:10px; }
-QPushButton#normalizeButton,QPushButton#vizRefractButton { min-width:72px; max-width:72px; min-height:26px; max-height:26px; margin:0; padding:0; background:#1F1F1F; border:1px solid #3B4043; border-radius:4px; color:#EAEAEA; font-size:11px; font-weight:700; }
-QPushButton#normalizeButton:checked,QPushButton#vizRefractButton:checked { color:#FFF; background:#0099FF; border-color:#0099FF; }
+QPushButton#normalizeButton,QPushButton#vizRefractButton,QPushButton#enableTempButton { min-width:72px; max-width:72px; min-height:26px; max-height:26px; margin:0; padding:0; background:#1F1F1F; border:1px solid #3B4043; border-radius:4px; color:#EAEAEA; font-size:11px; font-weight:700; }
+QPushButton#normalizeButton:checked,QPushButton#vizRefractButton:checked,QPushButton#enableTempButton:checked { color:#FFF; background:#0099FF; border-color:#0099FF; }
 
 /* v1.10.3 compact advanced drawer */
 QFrame#advancedPanel { background:#202020; border:none; }

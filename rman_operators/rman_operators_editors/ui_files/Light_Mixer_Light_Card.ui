@@ -149,6 +149,18 @@
    <item row="2" column="3">
     <layout class="QHBoxLayout" name="temperatureControlLayout">
      <property name="spacing"><number>8</number></property>
+   <item>
+      <widget class="QPushButton" name="enableTempButton">
+      <property name="minimumSize">
+        <size>
+         <width>44</width>
+         <height>24</height>
+        </size>
+      </property>
+      <property name="maximumSize"><size><width>64</width><height>24</height></size></property>
+      <property name="text"><string>OFF</string></property><property name="checkable">
+      <bool>true</bool></property></widget>
+   </item>     
      <item>
       <widget class="QSlider" name="temperatureSlider">
        <property name="minimumSize"><size><width>60</width><height>0</height></size></property>

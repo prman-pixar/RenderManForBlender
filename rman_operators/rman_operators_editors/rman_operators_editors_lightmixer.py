@@ -12,8 +12,8 @@ from ...rman_config import __RFB_CONFIG_DICT__ as rfb_config
 from ...rman_ui import rfb_qt as rfb_qt
 import bpy
 import re
-import sys
 import os
+import math
 
 LIGHT_MIXER_WINDOW = None 
 RMAN_QT_LIGHTMIXER = None
@@ -152,7 +152,10 @@ def get_qt_lightmixer_class():
             self.intensity_value_wdgt = self.m_ui.findChild(QtWidgets.QDoubleSpinBox, "intensityValue")
             self.exposure_slider = self.m_ui.findChild(QtWidgets.QSlider, "exposureSlider")
             self.exposure_value_wdgt = self.m_ui.findChild(QtWidgets.QDoubleSpinBox, "exposureValue")
+            self.color_lbl = self.m_ui.findChild(QtWidgets.QLabel, "colorLabel")
             self.color_btn = self.m_ui.findChild(QtWidgets.QPushButton, "colorButton")
+            self.temperature_lbl = self.m_ui.findChild(QtWidgets.QLabel, "temperatureLabel")
+            self.enable_temp_btn = self.m_ui.findChild(QtWidgets.QPushButton, "enableTempButton")
             self.temperature_slider = self.m_ui.findChild(QtWidgets.QSlider, "temperatureSlider")
             self.temperature_value_wdgt = self.m_ui.findChild(QtWidgets.QSpinBox, "temperatureValue")
             self.diff_btn = None
@@ -274,6 +277,7 @@ def get_qt_lightmixer_class():
             self.intensity_value_wdgt.valueChanged.connect(self.intensity_value_changed)
             self.exposure_slider.valueChanged.connect(self.exposure_slider_changed)
             self.exposure_value_wdgt.valueChanged.connect(self.exposure_value_changed)
+            self.enable_temp_btn.toggled.connect(self.enable_temp_pushed)
             self.temperature_slider.valueChanged.connect(self.temperature_slider_changed)
             self.temperature_value_wdgt.valueChanged.connect(self.temperature_value_changed)
             if self.diff_btn:
@@ -435,14 +439,30 @@ def get_qt_lightmixer_class():
 
             # Temperature and contribution controls are available on standard Pxr lights.
             has_temperature = hasattr(self.light_shader, "temperature")
-            self.temperature_slider.setEnabled(has_temperature)
-            self.temperature_value_wdgt.setEnabled(has_temperature)
             if has_temperature:
+                enable_temperature = bool(getattr(self.light_shader, "enableTemperature"))
+                self.enable_temp_btn.blockSignals(True)
+                self.enable_temp_btn.setChecked(enable_temperature)
+                self.enable_temp_btn.setText("ON" if enable_temperature else "OFF")
+                self.enable_temp_btn.blockSignals(False)
+
+                self.color_lbl.setVisible(not enable_temperature)
+                self.color_btn.setVisible(not enable_temperature)
+
+                self.temperature_slider.setEnabled(enable_temperature)
+                self.temperature_value_wdgt.setEnabled(enable_temperature)
+                self.temperature_slider.setVisible(enable_temperature)
+                self.temperature_value_wdgt.setVisible(enable_temperature)
                 temperature = int(getattr(self.light_shader, "temperature"))
                 temperature = max(1000, min(12000, temperature))
                 self.temperature_slider.setValue(temperature)
                 self.temperature_value_wdgt.setValue(temperature)
                 self._update_temperature_color(temperature)
+            else:
+                self.enable_temp_btn.setVisible(False)
+                self.temperature_slider.setVisible(False)
+                self.temperature_value_wdgt.setVisible(False) 
+                self.temperature_lbl.setVisible(False)               
 
             has_diffuse = hasattr(self.light_shader, "diffuse")
             has_specular = hasattr(self.light_shader, "specular")
@@ -455,7 +475,6 @@ def get_qt_lightmixer_class():
 
 
             # Advanced controls: pull current values from the light/object.
-            import math
             if self.rotation_slider and self.rotation_value_wdgt:
                 deg = int(round(math.degrees(self.ob.rotation_euler[2]) % 360.0))
                 self._set_pair(self.rotation_slider, self.rotation_value_wdgt, deg, deg)
@@ -515,7 +534,6 @@ def get_qt_lightmixer_class():
             self.update_shader(param, val)
 
         def rotation_slider_changed(self, val):
-            import math
             self.rotation_value_wdgt.blockSignals(True)
             self.rotation_value_wdgt.setValue(int(val))
             self.rotation_value_wdgt.blockSignals(False)
@@ -523,7 +541,6 @@ def get_qt_lightmixer_class():
             self.ob.update_tag()
 
         def rotation_value_changed(self, val):
-            import math
             val = int(val)
             self.rotation_slider.blockSignals(True)
             self.rotation_slider.setValue(val)
@@ -724,13 +741,32 @@ def get_qt_lightmixer_class():
                 % (r, g, b, r, g, b)
             )
 
+        def enable_temp_pushed(self, state):
+            if state:
+                self.light_shader.enableTemperature = True
+                self.enable_temp_btn.setText("ON")
+                self.temperature_slider.setEnabled(True)
+                self.temperature_value_wdgt.setEnabled(True)
+                self.temperature_slider.setVisible(True)
+                self.temperature_value_wdgt.setVisible(True) 
+                self.color_lbl.setVisible(False)
+                self.color_btn.setVisible(False)
+            else:
+                self.light_shader.enableTemperature = False
+                self.enable_temp_btn.setText("OFF")
+                self.temperature_slider.setEnabled(False)
+                self.temperature_value_wdgt.setEnabled(False)
+                self.temperature_slider.setVisible(False)
+                self.temperature_value_wdgt.setVisible(False)   
+                self.color_lbl.setVisible(True)
+                self.color_btn.setVisible(True)                 
+
         def temperature_value_changed(self, val):
             val = int(self.temperature_value_wdgt.value())
             self.temperature_slider.blockSignals(True)
             self.temperature_slider.setValue(val)
             self.temperature_slider.blockSignals(False)
-            if hasattr(self.light_shader, "enableTemperature"):
-                self.light_shader.enableTemperature = True
+
             self.update_shader("temperature", val)
             self._update_temperature_color(val)
 
@@ -739,8 +775,6 @@ def get_qt_lightmixer_class():
             self.temperature_value_wdgt.blockSignals(True)
             self.temperature_value_wdgt.setValue(val)
             self.temperature_value_wdgt.blockSignals(False)
-            if hasattr(self.light_shader, "enableTemperature"):
-                self.light_shader.enableTemperature = True
             self.update_shader("temperature", val)
             self._update_temperature_color(val)
 
