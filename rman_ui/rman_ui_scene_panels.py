@@ -1,4 +1,5 @@
 from .rman_ui_base import PRManButtonsPanel 
+from ..rfb_utils.prefs_utils import get_pref, _get_pyside6_status
 from bpy.types import Panel
 import bpy
 
@@ -10,11 +11,16 @@ class PRMAN_PT_Renderman_Light_Mixer_Panel(PRManButtonsPanel, Panel):
 
     def draw(self, context):
         layout = self.layout
-        scene = context.scene
-        rm = scene.renderman
 
         row = layout.row()
-        row.operator('scene.rman_open_light_mixer_editor', text='Open Light Mixer Editor')   
+        if get_pref('rman_ui_framework') == 'QT':  
+            pystatus = _get_pyside6_status()
+            if pystatus.found:
+                row.operator('scene.rman_open_light_mixer_editor', text='Open Light Mixer Editor')  
+            else:
+                row.label(text="PySide not installed. See preferences.", icon="ERROR")        
+        else:
+            row.operator('scene.rman_open_light_mixer_editor', text='Open Light Mixer Editor')   
 
 class PRMAN_PT_Renderman_Light_Linking_Panel(PRManButtonsPanel, Panel):
     bl_label = "RenderMan Light Linking"

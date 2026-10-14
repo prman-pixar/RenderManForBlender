@@ -623,7 +623,7 @@ class RendermanPreferences(AddonPreferences):
 
     rman_show_wip_qt: BoolProperty(
         name="Show WIP UI",
-        default=False,
+        default=True,
         description="Show WIP Qt UI. Not all of our UI have been completely converted to Qt. Turn this option off to go back to the native version, even if UI Framework is set to Qt."
     )
 

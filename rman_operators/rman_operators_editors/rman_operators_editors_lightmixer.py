@@ -6,7 +6,7 @@ from ...rfb_utils import shadergraph_utils
 from ...rfb_logger import rfb_log
 from ... import rfb_icons
 from ...rman_constants import RFB_PLATFORM
-from ...rfb_utils.prefs_utils import using_qt, show_wip_qt
+from ...rfb_utils.prefs_utils import using_qt, show_wip_qt, _get_pyside6_status
 from ...rman_operators.rman_operators_collections import return_empty_list   
 from ...rman_config import __RFB_CONFIG_DICT__ as rfb_config
 from ...rman_ui import rfb_qt as rfb_qt
@@ -2843,13 +2843,17 @@ class PRMAN_OT_Renderman_Open_Light_Mixer_Editor(CollectionPanel, bpy.types.Oper
     def invoke(self, context, event):
         
         if using_qt() and show_wip_qt():
-            global LIGHT_MIXER_WINDOW
-            global RMAN_QT_LIGHTMIXER
-            get_qt_lightmixer_class()
-            if RMAN_QT_LIGHTMIXER:
-                rfb_qt.run_with_timer(LIGHT_MIXER_WINDOW, RMAN_QT_LIGHTMIXER)   
+            pystatus = _get_pyside6_status()
+            if pystatus.found:
+                global LIGHT_MIXER_WINDOW
+                global RMAN_QT_LIGHTMIXER
+                get_qt_lightmixer_class()
+                if RMAN_QT_LIGHTMIXER:
+                    rfb_qt.run_with_timer(LIGHT_MIXER_WINDOW, RMAN_QT_LIGHTMIXER)   
+                    return {'FINISHED'}       
+            else:
+                self.report({'ERROR'}, "PySide not installed. See preferences.")
                 return {'FINISHED'}       
-        
 
         wm = context.window_manager
         width = rfb_config['editor_preferences']['lightmixer_editor']['width']
