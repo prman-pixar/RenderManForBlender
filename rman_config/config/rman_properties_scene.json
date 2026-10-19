@@ -198,7 +198,10 @@
             "label": "Default Light",
             "type": "int",
             "default": 1,
+            "ipr_editable": true,
             "widget": "checkbox",
+            "update_function_name": "update_render_default_light",
+            "update_function": "def update_render_default_light(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_default_light(context)",
             "help": "Render with a default head light, if there are no lights in the scene."
         },                                                  
         {

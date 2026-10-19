@@ -247,11 +247,7 @@ class MATERIAL_PT_renderman_shader_light(ShaderPanel, Panel):
         output = is_renderman_nodetree(mat)
         if not output:
             return False
-        if not output.inputs[1].is_linked:
-            return False
-
-        from_node = output.inputs[1].links[0].from_node
-        return from_node.bl_label == 'PxrMeshLight'
+        return True
 
     def draw(self, context):
         if context.material.node_tree:
@@ -260,11 +256,20 @@ class MATERIAL_PT_renderman_shader_light(ShaderPanel, Panel):
             rman_output_node = is_renderman_nodetree(mat)
             if not rman_output_node:
                 return            
-            layout = self.layout
+            layout = self.layout       
+
+            if not rman_output_node.inputs[1].is_linked:
+                layout.operator("node.convert_to_meshlight")
+                return
+
+            from_node = rman_output_node.inputs[1].links[0].from_node
+            if from_node.bl_label != 'PxrMeshLight':
+                layout.operator("node.convert_to_meshlight")
+                return
 
             # Filter Toggle
             split = layout.split(factor=0.05)
-            col = split.column()
+            col = split.column()                 
             filter_icon = 'FILTER'
             filter_parameters = getattr(rman_output_node, 'light_filter_parameters', False)
             filter_method = getattr(rman_output_node, 'light_filter_method', 'NONE')

@@ -786,6 +786,7 @@ class RmanSceneSync(object):
                 del rman_sg_node.instances[group_db_name]
             # now, re-export the instance
             self.rman_scene.export_instance(ob_eval, instance, rman_sg_node, rman_type, instance_parent, psys)
+            rfb_log().debug("%s is turning into a meshlight" % ob_eval.name)
             return True
         return False
 
@@ -1305,3 +1306,13 @@ class RmanSceneSync(object):
             return  
         with self.rman_scene.rman.SGManager.ScopedEdit(self.rman_scene.sg_scene):                                  
             self.rman_scene.set_root_lightlinks()
+
+    def update_default_light(self, context):
+        if not self.rman_render.rman_context.is_interactive_running():
+            return
+        self.rman_scene.bl_scene = context.scene           
+        with self.rman_scene.rman.SGManager.ScopedEdit(self.rman_scene.sg_scene):    
+            if self.rman_scene.bl_scene.renderman.render_default_light:
+                self.rman_scene.default_light.SetHidden(0)
+            else:
+                self.rman_scene.default_light.SetHidden(1)

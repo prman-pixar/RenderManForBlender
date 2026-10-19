@@ -982,7 +982,36 @@ class PRMAN_OT_Arrange_Nodes(bpy.types.Operator):
                 node_list.append(n)
         if len(node_list) > 0:
             self.arrange_nodes(node_list, 0) 
-        return {"FINISHED"}             
+        return {"FINISHED"}     
+
+class PRMAN_OT_Convert_Nodetree_Meshlight(bpy.types.Operator):
+    bl_idname = "node.convert_to_meshlight"
+    bl_label = "Convert to Mesh Light"
+    bl_description = "Convert this material into a mesh light material"
+    bl_options = {"INTERNAL"}
+
+    def execute(self, context):
+        mat = context.material
+        nt = mat.node_tree
+
+        output = shadergraph_utils.is_renderman_nodetree(mat)
+        if not output:
+            output = nt.nodes.new('RendermanOutputNode')
+        geoLight = nt.nodes.new('PxrMeshLightLightNode')
+        geoLight.location[0] -= 300
+        geoLight.location[1] -= 420
+        nt.links.new(geoLight.outputs[0], output.inputs[1])
+
+        # add PxrBlack Bxdf
+        default = nt.nodes.new('PxrBlackBxdfNode')
+        default.location = output.location
+        default.location[0] -= 300
+        nt.links.new(default.outputs[0], output.inputs[0])
+
+        output.inputs[3].hide = True        
+        default.update_mat(mat)           
+
+        return {"FINISHED"}               
 
 classes = [
     SHADING_OT_convert_all_renderman_nodetree,
@@ -1005,7 +1034,8 @@ classes = [
     PRMAN_MT_Select_Nodetree_Downstream,
     PRMAN_MT_Select_Nodetree_Upstream,
     PRMAN_OT_Convert_BlImage_Nodes,
-    PRMAN_OT_Arrange_Nodes   
+    PRMAN_OT_Arrange_Nodes,
+    PRMAN_OT_Convert_Nodetree_Meshlight   
 ]
 
 def register():
