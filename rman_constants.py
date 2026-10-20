@@ -91,10 +91,11 @@ RMAN_STYLIZED_FILTERS = [
 
 RMAN_STYLIZED_XPU_FILTERS= [
     "PxrStylizedHatchingSampleXPU",
+    "PxrStylizedToonSampleXPU",
     "PxrStylizedLinesXPU",
     "PxrStylizedCanvasXPU",
     "PxrStylizedPainterlyBrushXPU",
-    "PxrStylizedToonXPU"
+    "PxrStylizedPainterlySmearXPU"
 ]
 
 # These lights should be set as Blender AREA light type.
@@ -106,7 +107,15 @@ RMAN_AREA_LIGHT_TYPES = [
     "PxrDistantLight"
 ]
 
-RMAN_STYLIZED_PATTERNS = ["PxrStylizedControl", "PxrStylizedPainterlyBrushControl"]
+RMAN_STYLIZED_PATTERNS = [
+    "PxrStylizedControl",
+    "PxrStylizedToonControl",
+    "PxrStylizedLinesControl",
+    "PxrStylizedHatchControl",
+    "PxrStylizedLightControl",
+    "PxrStylizedPainterlyBrushControl",
+    "PxrStylizedPainterlySmearControl"
+]
 RMAN_UTILITY_PATTERN_NAMES = [
                             "utilityPattern",
                             "userColor",
