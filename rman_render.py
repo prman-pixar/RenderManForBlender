@@ -668,9 +668,6 @@ class BlRenderResultHelper:
                 img_format = ice.constants.FMT_EXRFLOAT
                 ext = 'exr'
                 for i, dspy_nm in enumerate(self.dspy_dict['displays'].keys()):
-                    if dspy_nm in ['optix_denoiser_albedo', 'optix_denoiser_normal']:
-                        # don't write out these displays; they're only for the optix denoiser
-                        continue
                     filepath = self.dspy_dict['displays'][dspy_nm]['filePath']
 
                     #if i == 0:
