@@ -343,7 +343,20 @@
                 "conditionalVisValue": "0"
             },            
             "help": "Invert the behavior of light linking (only applies if UI framework is set to Native). Only objects linked to the light in the light linking editor will be illuminated. Changing this requires an IPR restart"            
-        }, 
+        },              
+        {
+            "panel": "RENDER_PT_renderman_render",
+            "page": "IPR",
+            "name": "blender_ipr_denoiser",
+            "label": "IPR Denoiser",
+            "type": "int",
+            "default": 0,
+            "bl_prop_options": "",
+            "help": "Enable RenderMan Denoising for IPR.",
+            "update_function_name": "update_blender_ipr_denoiser",
+            "update_function": "def update_blender_ipr_denoiser(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
+            "widget": "checkbox"
+        },   
         {
             "panel": "RENDER_PT_renderman_render",
             "page": "IPR",
@@ -360,19 +373,7 @@
                 "conditionalVisPath": "blender_ipr_denoiser",
                 "conditionalVisValue": "1"
             }            
-        },             
-        {
-            "panel": "RENDER_PT_renderman_render",
-            "page": "IPR",
-            "name": "blender_ipr_denoiser",
-            "label": "IPR Denoiser",
-            "type": "int",
-            "default": 0,
-            "help": "Enable RenderMan Denoising for IPR.",
-            "update_function_name": "update_blender_ipr_denoiser",
-            "update_function": "def update_blender_ipr_denoiser(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
-            "widget": "checkbox"
-        },   
+        },        
         {
             "panel": "RENDER_PT_renderman_render",
             "page": "IPR",

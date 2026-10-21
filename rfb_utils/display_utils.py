@@ -13,7 +13,7 @@ import sys
 BLENDER_TO_RMAN_DSPY = { 'TIFF': 'tiff', 'TARGA': 'targa', 'TARGA_RAW': 'targa', 'OPEN_EXR': 'openexr', 'OPEN_EXR_MULTILAYER': 'openexr',    'PNG': 'png'}
 RMAN_TO_BLENDER = { 'tiff': 'TIFF', 'targa': 'TARGA', 'openexr':'OPEN_EXR_MULTILAYER', 'png':'PNG'}
 
-RFB_DENOISER_AI = '1'
+RFB_DENOISER_AI = 1
 
 class OutputChannel:
 

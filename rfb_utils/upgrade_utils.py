@@ -342,7 +342,9 @@ def upgrade_280(scene):
     '''
     rm = scene.renderman
     for prop_name in ['blender_denoiser', 'blender_ipr_denoiser']:
-        if getattr(rm, prop_name) not in ['0', '1']:
+        if isinstance(getattr(rm, prop_name), bool):
+            continue
+        elif getattr(rm, prop_name) not in ['0', '1']:
             rfb_log().debug('Optix denoiser removed, disabling denoiser')
             setattr(rm, prop_name, 0)
 
