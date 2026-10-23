@@ -1703,7 +1703,12 @@ class RmanScene(object):
         for dspy,dspy_params in dspys_dict['displays'].items():
             display_driver = dspy_params['driverNode']
             dspy_file_name = dspy_params['filePath']
-            display = self.rman.SGManager.RixSGShader("Display", display_driver, dspy_file_name)
+            if rman_constants.RFB_PLATFORM == "macOS" and display_driver == "quicklyNoiseless":
+                # on macOS, for quicklyNoiseless, switch to using the full path to the display driver
+                # without this, we seem to be getting a (relative path not allowed in hardened program) error
+                display = self.rman.SGManager.RixSGShader("Display", os.path.join(envconfig().rmantree, 'lib', 'plugins', 'd_quicklyNoiseless.so'), dspy_file_name)    
+            else:
+                display = self.rman.SGManager.RixSGShader("Display", display_driver, dspy_file_name)
             channels = ','.join(dspy_params['params']['displayChannels'])
             dspydriver_params = dspy_params['dspyDriverParams']
             if dspydriver_params:
