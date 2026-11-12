@@ -60,34 +60,24 @@ DRAW_THREAD = None
 RMAN_STATS_THREAD = None
 
 # map Blender display file format
-# to ice format
-BLENDER_TO_ICE_DSPY = {
-    'TIFF': ice.constants.FMT_TIFFFLOAT, 
-    'TARGA': ice.constants.FMT_TGA,
-    'TARGA_RAW': ice.constants.FMT_TGA, 
-    'JPEG': ice.constants.FMT_JPEG,
-    'JPEG2000': ice.constants.FMT_JPEG,
-    'OPEN_EXR': ice.constants.FMT_EXRFLOAT,
-    'CINEON': ice.constants.FMT_CINEON,
-    'PNG': ice.constants.FMT_PNG
+# to extension
+BLENDER_EXT_MAP = {
+    'TIFF': "tif", 
+    'TARGA': "tga",
+    'TARGA_RAW': "tga",
+    'JPEG': "jpg",
+    'JPEG2000': "jpg",
+    'OPEN_EXR': "exr",
+    'CINEON': "cin",
+    'PNG': "png"
 }
 
-# map ice format to a file extension
-ICE_EXT_MAP = {
-    ice.constants.FMT_TIFFFLOAT: 'tif', 
-    ice.constants.FMT_TGA: 'tga', 
-    ice.constants.FMT_JPEG: 'jpg',
-    ice.constants.FMT_EXRFLOAT: 'exr',
-    ice.constants.FMT_CINEON: 'cin',
-    ice.constants.FMT_PNG: 'png'
-}
-
-# map rman display to ice format
-RMAN_TO_ICE_DSPY = {
-    'tiff': ice.constants.FMT_TIFFFLOAT, 
-    'targa': ice.constants.FMT_TGA,
-    'openexr': ice.constants.FMT_EXRFLOAT,    
-    'png': ice.constants.FMT_PNG
+# map rman display to extension
+RMAN_EXT_MAP = {
+    'tiff': "tif",
+    'targa': "tga",
+    'openexr': "exr",
+    'png': "png"
 }
 
 RMAN_QT_PROGRESS = None
@@ -596,11 +586,14 @@ class BlRenderResultHelper:
             if i == 0:
                 continue     
 
+            dspy = self.dspy_dict['displays'][dspy_nm]
+            if dspy["driverNode"] != "blender":
+                continue
+
             num_channels = -1
             while num_channels == -1:
                 num_channels = self.rman_render.get_numchannels(i)    
 
-            dspy = self.dspy_dict['displays'][dspy_nm]
             dspy_chan = dspy['params']['displayChannels'][0]
             chan_info = self.dspy_dict['channels'][dspy_chan]
             chan_type = chan_info['channelType']['value']                        
@@ -623,7 +616,7 @@ class BlRenderResultHelper:
             else:
                 render_pass = self.bl_result.layers[0].passes.find_by_name(dspy_nm, self.render_view)
             if render_pass:
-                self.bl_image_rps[i] = render_pass           
+                self.bl_image_rps[i] = render_pass
 
     def update_passes(self): 
         for i, rp in self.bl_image_rps.items():
@@ -659,44 +652,56 @@ class BlRenderResultHelper:
 
     def finish_passes(self):           
         if self.bl_result:
+            import OpenImageIO as oiio
+
             if self.rman_render.bl_engine:
                 self.rman_render.bl_engine.end_result(self.bl_result) 
 
             # check if we should write out the AOVs
             if self.write_aovs:
-                use_ice = hasattr(ice, 'FromArray')
-                img_format = ice.constants.FMT_EXRFLOAT
-                ext = 'exr'
                 for i, dspy_nm in enumerate(self.dspy_dict['displays'].keys()):
-                    filepath = self.dspy_dict['displays'][dspy_nm]['filePath']
-
-                    #if i == 0:
-                        # write out the beauty with a 'raw' substring
-                    #    toks = os.path.splitext(filepath)
-                    #    filepath = '%s_beauty_raw.exr' % (toks[0])
+                    dspy = self.dspy_dict['displays'][dspy_nm]
+                    if dspy["driverNode"] != "blender":
+                        continue
+                    filepath = dspy['filePath']
                     
-                    if use_ice:
-                        buffer = self.rman_render._get_buffer(self.width, self.height, image_num=i, raw_buffer=True, as_flat=False, render=self.render,
-                                        render_border=self.render_border)
-                        if buffer is None:
-                            continue
+                    buffer = self.rman_render._get_buffer(self.width, self.height, image_num=i, raw_buffer=True, as_flat=False, render=self.render,
+                                    render_border=self.render_border)
+                    if buffer is None:
+                        continue
+       
+                    ext = 'exr'
+                    if not display_utils.using_rman_displays(bl_view_layer=self.bl_layer):                            
+                        ext = BLENDER_EXT_MAP.get(self.bl_scene.render.image_settings.file_format, ext)
+                    else:
+                        rman_dspy =  dspy.get('originalDriver', '')
+                        if rman_dspy != "":
+                            ext = RMAN_EXT_MAP.get(rman_dspy, ext)    
+                    
+                    # change file extension                            
+                    toks = os.path.splitext(filepath)
+                    filepath = '%s.%s' % (toks[0], ext)                                  
 
-                        # use ice to save out the image
-                        img = ice.FromArray(buffer)
-                        img = img.Flip(False, True, False)
-                        img_format = ice.constants.FMT_EXRFLOAT
-                        if not display_utils.using_rman_displays(bl_view_layer=self.bl_layer):                            
-                            img_format = BLENDER_TO_ICE_DSPY.get(self.bl_scene.render.image_settings.file_format, img_format)
+                    out = oiio.ImageOutput.create(filepath)
+                    yres, xres, channels = buffer.shape
+                    buffer = numpy.ascontiguousarray(buffer[::-1, ...]) # flip the buffer in Y
+                    spec = oiio.ImageSpec(xres, yres, channels, str(buffer.dtype))
+
+                    # grab a list of the channel names
+                    channel_names = []
+                    for chan in dspy["params"]["displayChannels"]:
+                        chan_prop = self.dspy_dict["channels"][chan]
+                        if chan_prop["channelType"]["value"] == "color":
+                            channel_names.append("%s.r" % chan)
+                            channel_names.append("%s.g" % chan)
+                            channel_names.append("%s.b" % chan)
                         else:
-                            rman_dspy =  self.dspy_dict['displays'][dspy_nm].get('originalDriver', '')
-                            if rman_dspy != "":
-                                img_format = RMAN_TO_ICE_DSPY.get(rman_dspy, img_format)
+                            channel_names.append(chan)
 
-                        # change file extension                            
-                        toks = os.path.splitext(filepath)
-                        ext = ICE_EXT_MAP.get(img_format)
-                        filepath = '%s.%s' % (toks[0], ext)  
-                        img.Save(filepath, img_format)        
+                    spec.channelnames = tuple(channel_names)
+                    out.open(filepath, spec)
+                    out.write_image(buffer)
+                    out.close()                        
 
 class RmanRender(object):
     '''
@@ -1921,6 +1926,9 @@ class RmanRender(object):
         all_passes = OrderedDict()        
 
         for i, dspy_nm in enumerate(dspy_dict['displays'].keys()):
+            dspy = dspy_dict['displays'][dspy_nm]
+            if dspy["driverNode"] != "blender":
+                continue
             num_channels = self.get_numchannels(i)
             buffer = self._get_buffer_from_dspy_plugin(width, height, i, num_channels)
             if buffer is None:
@@ -2054,28 +2062,36 @@ class RmanRender(object):
     def save_viewport_snapshot(self):
         if not self.rman_context.is_viewport_rendering():
             return
+        
+        try:
+            import OpenImageIO as oiio
 
-        res_mult = self.rman_scene.viewport_render_res_mult
-        width = int(self.viewport_res_x * res_mult)
-        height = int(self.viewport_res_y * res_mult)
+            res_mult = self.rman_scene.viewport_render_res_mult
+            width = int(self.viewport_res_x * res_mult)
+            height = int(self.viewport_res_y * res_mult)
 
-        nm = 'rman_viewport_snapshot_<F4>_%d.exr' % len(bpy.data.images)
-        nm = string_utils.expand_string(nm)
-        if hasattr(ice, 'FromArray'):
+            nm = 'rman_viewport_snapshot_<F4>_%d.exr' % len(bpy.data.images)
+            nm = string_utils.expand_string(nm)
             buffer = self._get_buffer(width, height, as_flat=False, raw_buffer=True)  
             if buffer is None:
                 rfb_log().error("Could not save snapshot.")
                 return                  
-            img = ice.FromArray(buffer)
-            img = img.Flip(False, True, False)
             filepath = os.path.join(bpy.app.tempdir, nm)
-            img.Save(filepath, ice.constants.FMT_EXRFLOAT)
+
+            out = oiio.ImageOutput.create(filepath)
+            yres, xres, channels = buffer.shape
+            buffer = numpy.ascontiguousarray(buffer[::-1, ...]) # flip the buffer in Y
+            spec = oiio.ImageSpec(xres, yres, channels, str(buffer.dtype))     
+            out.open(filepath, spec)
+            out.write_image(buffer)
+            out.close()  
+
             bpy.ops.image.open('EXEC_DEFAULT', filepath=filepath)
             for img in bpy.data.images:
                 if img.filepath == filepath:
                     img.pack()
             os.remove(filepath)
-        else:
+        except ModuleNotFoundError:
             buffer = self._get_buffer(width, height)
             if buffer is None:
                 rfb_log().error("Could not save snapshot.")
