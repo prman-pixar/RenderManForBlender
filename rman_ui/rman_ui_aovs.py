@@ -230,6 +230,13 @@ class PRMAN_OT_Renderman_layer_add_channel(Operator):
                         description="Select the channel you want to add",
                         default='')    
 
+    @classmethod
+    def description(cls, context, properties):
+        settings = rman_config.__RMAN_DISPLAY_CHANNELS__.get(properties.channel_selector, None)
+        if settings and settings["description"] != "":
+            return settings["description"]
+        return "Add channel %s" % properties.channel_selector
+    
     def execute(self, context):
         rm_rl = scene_utils.get_renderman_layer(context)
 

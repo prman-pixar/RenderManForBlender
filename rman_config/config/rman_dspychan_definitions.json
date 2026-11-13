@@ -216,19 +216,6 @@
             "statistics": "mse",
             "group": "Denoiser"
         },
-        "zfiltered": {
-            "description": "",
-            "channelType": "float",
-            "channelSource": "zfiltered",
-            "group": "Denoiser"
-        },
-        "zfiltered_var": {
-            "description": "",
-            "channelType": "float",
-            "channelSource": "zfiltered",
-            "statistics": "variance",
-            "group": "Denoiser"
-        },
         "normal": {
             "description": "",
             "channelType": "normal",
@@ -249,19 +236,31 @@
             "statistics": "mse",
             "group": "Denoiser"
         },        
-        "forward": {
+        "zfiltered": {
+            "description": "This is the same as the standard z/depth channel, except that miss values are set to 0 instead of infinity (1e30) and is not pixel filtered with either min or zmin.",
+            "channelType": "float",
+            "channelSource": "zfiltered",
+            "group": "Denoiser"
+        },
+        "zfiltered_var": {
             "description": "",
+            "channelType": "float",
+            "channelSource": "zfiltered",
+            "statistics": "variance",
+            "group": "Denoiser"
+        },
+        "forward": {
+            "description": "Forward 2D raster-space motion vector",
             "channelType": "vector",
             "channelSource": "motionFore",
             "group": "Denoiser"
         },
         "backward": {
-            "description": "",
+            "description": "Backward 2D raster-space motion vector",
             "channelType": "vector",
             "channelSource": "motionBack",
             "group": "Denoiser"
         },
-
         "MatteID0": {
             "description": "MatteID0",
             "channelType": "color",
@@ -437,6 +436,7 @@
             "description": "Depth from the camera in world space",
             "channelType": "float",
             "channelSource": "z",
+            "filter": "zmin",
             "group": "Data AOVs"
         },
         "z_back": {
