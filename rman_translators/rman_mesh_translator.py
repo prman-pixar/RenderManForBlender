@@ -368,7 +368,7 @@ class RmanMeshTranslator(RmanTranslator):
         rman_sg_mesh.sg_mesh = self.rman_scene.sg_scene.CreateMesh(db_name)
         rman_sg_mesh.sg_node.AddChild(rman_sg_mesh.sg_mesh)        
         if ob.type == 'MESH' and len(ob.data.polygons) < 1:
-            return rman_sg_mesh
+            return None
 
         if self.rman_scene.do_motion_blur:
             rman_sg_mesh.is_transforming = object_utils.is_transforming(ob)
