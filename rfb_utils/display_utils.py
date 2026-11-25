@@ -488,12 +488,16 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
             continue
         if len(aov.dspy_channels) < 1:
             continue
+        if not aov.enabled:
+            continue
 
         dspy_params = {}            
         dspy_params['displayChannels'] = []
 
         for chan_ptr in aov.dspy_channels:
             chan = rm_rl.dspy_channels[chan_ptr.dspy_chan_idx]
+            if not chan.enabled:
+                continue
             _add_chan_to_dpsychan_list(rm, rm_rl, dspys_dict, chan)
             dspy_params['displayChannels'].append(chan.channel_name)
 
