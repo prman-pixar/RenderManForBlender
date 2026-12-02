@@ -394,15 +394,24 @@ class PRMAN_OT_Renderman_Package(Operator):
                         filepath_utils.localize_disugst_trace(disgust_trace, pack_filepath, remove_dirs, remove_files, z)
                         z.write(pack_filepath, arcname=disgust_trace_filename)
                         remove_files.append(pack_filepath)                        
+                        # A pybin trace is two files: the script, and a binary sidecar holding its bulk
+                        # primvar data. The script looks for the sidecar by name beside itself, so a zip
+                        # containing only the script produces a trace that cannot run. The sidecar needs no
+                        # localizing -- it holds numbers, not paths -- so it is copied in verbatim.
+                        sidecar = string_utils.get_disgust_sidecar_filename(disgust_trace)
+                        if sidecar and os.path.exists(sidecar):
+                            z.write(sidecar, arcname=os.path.basename(sidecar))
+                        remove_files.append(sidecar)
 
         # Set all output paths to default.
         scene_utils.reset_workspace(context.scene) 
                                                                       
         # Add  relative_remap=False  to avoid //..\ - agentyRANCH
         if self.properties.include_blendfile:
-            # turn off debug logging
+            # turn off debug logging. rfb_disgust is an enum of 'off'/'pybin'/'python', so this is a
+            # string rather than False -- assigning a bool to an EnumProperty raises.
             before = context.scene.renderman.rfb_disgust
-            context.scene.renderman.rfb_disgust = False
+            context.scene.renderman.rfb_disgust = 'off'
 
             bpy.ops.wm.save_as_mainfile(filepath=bl_filepath, copy=True, compress=False, relative_remap=False)
             # remove_files.append(bl_filepath)

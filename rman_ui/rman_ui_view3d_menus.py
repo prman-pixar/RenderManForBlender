@@ -4,6 +4,7 @@ from ..rfb_utils.operator_utils import get_bxdf_items, get_light_items, get_ligh
 from ..rfb_utils.scene_utils import RMAN_VOL_TYPES
 from ..rfb_utils import shadergraph_utils
 from ..rfb_utils import object_utils
+from ..rfb_utils import string_utils
 from ..rfb_utils.envconfig_utils import envconfig
 from ..rfb_utils.prefs_utils import using_qt, show_wip_qt
 from ..rfb_logger import rfb_log

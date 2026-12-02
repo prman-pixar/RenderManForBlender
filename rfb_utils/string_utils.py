@@ -200,6 +200,45 @@ def get_disgust_filename(bl_scene=None, view_layer=None):
             bl_filename = os.path.splitext(bl_scene_file)[0] + '.' + bl_scene + '.' + view_layer + '.debug.py'
     return bl_filename
 
+
+def get_disgust_sidecar_filename(trace_filename=None):
+    """The binary sidecar that goes with a `pybin` trace, or None if there is no trace.
+
+    Named by appending `.bin` to the trace, which is the rule Disgust itself uses -- the emitted
+    script looks for exactly this name beside itself. A pybin trace is two files and both are needed
+    to replay, so anything that copies, moves or packages a trace has to carry this one too.
+    """
+    if trace_filename is None:
+        trace_filename = get_disgust_filename()
+    if not trace_filename:
+        return None
+    return trace_filename + '.bin'
+
+
+def get_disgust_format(bl_scene):
+    """The capture format selected for this scene: 'off', 'pybin' or 'python'.
+
+    `rfb_disgust` used to be an int checkbox and is now a string enum, so a plain truthiness test on
+    it is wrong -- 'off' is a non-empty string and therefore true. Every read of the property goes
+    through this function so that mistake cannot be made in one place and missed in another.
+
+    Tolerates the old int value, because a .blend saved before this change still carries 0 or 1 and
+    Blender will hand back whatever was stored. 0/False maps to 'off' and any other int to 'pybin',
+    which is the new default -- an old file that had logging on keeps having it on.
+    """
+    if not bl_scene:
+        return 'off'
+    value = getattr(bl_scene.renderman, 'rfb_disgust', 'off')
+    if isinstance(value, str):
+        return value if value in ('off', 'pybin', 'python') else 'off'
+    # Legacy int, or anything else unexpected.
+    return 'pybin' if value else 'off'
+
+
+def disgust_enabled(bl_scene):
+    """True when this scene should record a trace at all, in either format."""
+    return get_disgust_format(bl_scene) != 'off'
+
 @persistent
 def update_blender_tokens_cb(bl_scene):
     from ..rman_config import __RFB_CONFIG_DICT__ as rfb_config

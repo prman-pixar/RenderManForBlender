@@ -944,8 +944,9 @@ class RmanRender(object):
         env_var = envconfig().getenv('RILEY_CAPTURE', default=disgust_trace)
         if env_var == disgust_trace:
             # only set, if RILEY_CAPTURE is not found in the environment
-            if self.bl_scene.renderman.rfb_disgust and disgust_trace:
-                envconfig().set_disgust_env(disgust_trace)
+            fmt = string_utils.get_disgust_format(self.bl_scene)
+            if fmt != 'off' and disgust_trace:
+                envconfig().set_disgust_env(disgust_trace, fmt=fmt)
             else:
                 envconfig().unset_disgust_env()
 

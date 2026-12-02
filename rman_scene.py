@@ -1718,7 +1718,7 @@ class RmanScene(object):
                 # include dspyParams if the display driver is "it", or display_driver == "quicklyNoiseless" and 
                 # the user selected to IPR to "it"
                 dspy_info = display_utils.make_dspy_info(self.bl_scene, self.is_interactive)
-                if rm.rfb_disgust:
+                if string_utils.disgust_enabled(self.bl_scene):
                     # if debug logging is turned on make dspy_info empty
                     # the disgust trace seems to handle multi-line strings weirdly
                     dspy_info = ""

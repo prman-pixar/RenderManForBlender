@@ -241,7 +241,7 @@ class PRManRender(bpy.types.RenderEngine):
         w = context.region.width
         h = context.region.height 
 
-        if scene.renderman.rfb_disgust:
+        if string_utils.disgust_enabled(scene):
             self.draw_viewport_message(context, 'Debug Logging On')
 
         # Bind shader that converts from scene linear to display space,

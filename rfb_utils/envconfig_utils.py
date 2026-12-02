@@ -133,9 +133,15 @@ class RmanEnvConfig(object):
         d = os.path.join(self.rmantree, 'lib', 'plugins', 'd_%s%s' % (dspy, ext))
         return d
 
-    def set_disgust_env(self, filepath=""):
+    def set_disgust_env(self, filepath="", fmt='pybin'):
+        """Turn capture on for the next render.
+
+        `fmt` is 'pybin' or 'python'. pybin keeps bulk primvar data in a binary sidecar next to the
+        script, which makes a trace far smaller and much faster to replay; python spells every value
+        out as text in a single self-contained file. Both replay to the same image.
+        """
         if filepath != "":
-            self.setenv('RILEY_CAPTURE_FORMAT', 'python')
+            self.setenv('RILEY_CAPTURE_FORMAT', fmt)
             self.setenv('RILEY_CAPTURE', filepath)
 
     def unset_disgust_env(self):

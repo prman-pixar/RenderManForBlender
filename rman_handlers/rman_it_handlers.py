@@ -36,6 +36,7 @@ def ipr_frame_change_post(bl_scene):
 def draw():
     from ..rman_render import RmanRender
     from ..rfb_utils.draw_utils import draw_viewport_message
+    from ..rfb_utils import string_utils
 
     rman_render = RmanRender.get_rman_render()
 
@@ -45,8 +46,8 @@ def draw():
 
     scene = bpy.context.scene
 
-    if scene.renderman.rfb_disgust:
-        draw_viewport_message(bpy.context, 'Debug Logging On')       
+    if string_utils.disgust_enabled(scene):
+        draw_viewport_message(bpy.context, 'Debug Logging On')
 
 def add_ipr_to_it_handlers():      
     '''
