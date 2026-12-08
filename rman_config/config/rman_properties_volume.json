@@ -43,19 +43,6 @@
             "page": "",
             "help": "Currently only used for aggregate volumes, and only for volumes that use an ImplicitField DSO. If set to 1, the DSO may be able to use stored information from the file directly to compute the minimum and maximum values within the volume. This may allow the renderer to avoid shading the volume up front, greatly decreasing time to first pixel. This can only be enabled if the density signal from the volume is used directly, or if the density signal is modulated only by the DSO itself. Any shading modifications of the density signal requires setting this parameter to off.",
             "update_function_name": "lambda s, c: update_primvar_func(s, 'volume_dsominmax', c)"
-        },
-        {
-            "panel": "VOLUME_PT_renderman_openvdb_attributes",
-            "name": "volume_dsovelocity",
-            "label": "DSO Velocity",
-            "type": "int",
-            "ipr_editable": true,
-            "default": 0,
-            "widget": "checkbox",
-            "primvar": "volume:dsovelocity",
-            "page": "",
-            "help": "Used only for aggregate volumes that use an ImplicitField DSO. If set to 1, the DSO can provide velocity bounds to the renderer directly via the BoxMotion call. This can allow the renderer to avoid upfront shading of the volume's velocity data when using Eulerian velocity, improving render time and time to first pixel greatly. This can only be enabled if the velocity signal from the DSO is used directly.",
-            "update_function_name": "lambda s, c: update_primvar_func(s, 'volume_dsovelocity', c)"
-        }        
+        }
     ]
 }        

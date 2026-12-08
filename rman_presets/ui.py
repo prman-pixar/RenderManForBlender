@@ -497,7 +497,10 @@ class PRMAN_OT_Renderman_Presets_Editor(bpy.types.Operator):
             RmanQtWrapper = rfb_qt.get_rman_qt_wrapper()
         else:
             RmanQtWrapper = None
-        if using_qt() and RmanQtWrapper:
+        if using_qt():
+            if not RmanQtWrapper:
+                self.report({'ERROR'}, "PySide not installed. See preferences.")
+                return {"FINISHED"}
             global PresetBrowserWrapperImpl
             class PresetBrowserWrapper(RmanQtWrapper):
 

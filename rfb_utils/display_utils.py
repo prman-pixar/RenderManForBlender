@@ -13,10 +13,7 @@ import sys
 BLENDER_TO_RMAN_DSPY = { 'TIFF': 'tiff', 'TARGA': 'targa', 'TARGA_RAW': 'targa', 'OPEN_EXR': 'openexr', 'OPEN_EXR_MULTILAYER': 'openexr',    'PNG': 'png'}
 RMAN_TO_BLENDER = { 'tiff': 'TIFF', 'targa': 'TARGA', 'openexr':'OPEN_EXR_MULTILAYER', 'png':'PNG'}
 
-RFB_DENOISER_AI = '1'
-RFB_DENOISER_OPTIX = '2'
-if rman_constants.RFB_PLATFORM == "macOS":
-    RFB_DENOISER_OPTIX = '0'
+RFB_DENOISER_AI = 1
 
 class OutputChannel:
 
@@ -43,12 +40,6 @@ INTERACTIVE_DENOISE_CHANNELS = [
     OutputChannel("color", "specular", "color lpe:CS[DS]*[LO]"),
     OutputChannel("color", "specular_mse", "color lpe:CS[DS]*[LO]", "mse"),
     OutputChannel("float", "sampleCount", "sampleCount")
-]
-
-# extra channels for the Optix denoiser
-OPTIX_DENOISE_CHANNELS = [
-    DENOISER_ALBEDO,
-    DENOISER_NORMAL
 ]
 
 def get_beauty_filepath(bl_scene, use_blender_frame=False, expand_tokens=False, no_ext=False, view_layer=None):
@@ -245,6 +236,7 @@ def _get_quicklynoiseless_params(rman_scene):
     else:
         qn_passthru = envconfig().get_qn_dspy('socket')
     param_list.SetString('dspyDSOPath', qn_passthru)
+    param_list.SetString('device', rm.blender_ipr_aidenoiser_device)
     param_list.SetInteger('cheapPass', int(rm.blender_ipr_aidenoiser_cheapFirstPass))
     param_list.SetInteger('minSamples', rm.blender_ipr_aidenoiser_minSamples)
     param_list.SetInteger('interval', rm.blender_ipr_aidenoiser_interval)
@@ -285,33 +277,7 @@ def _add_interactive_denoiser_channels(dspys_dict, dspy_params, rman_scene):
         param_list = _get_quicklynoiseless_params(rman_scene)
         dspys_dict['displays']['beauty']['dspyDriverParams'] = param_list
 
-def _add_optix_denoiser_channels(dspys_dict, rman_scene):
-
-    for output_chan in OPTIX_DENOISE_CHANNELS:
-        if output_chan.name not in dspys_dict['channels']:
-            d = _default_dspy_params()
-
-            if output_chan.source != "":
-                d[u'channelSource'] = {'type': u'string', 'value': output_chan.source}
-            d[u'channelType'] = { 'type': u'string', 'value': output_chan.type}
-            if output_chan.statistics != '':
-                d[u'statistics'] = { 'type': u'string', 'value': output_chan.statistics}
-            dspys_dict['channels'][output_chan.name] =  d  
-
-        dn_nm = 'optix_denoiser_%s' % output_chan.name
-        dspys_dict['displays'][dn_nm] = {
-            'driverNode': 'blender',
-            'filePath': dn_nm,
-            'denoise': False,
-            'denoise_mode': 'singleframe',  
-            'camera': None,    
-            'bake_mode': None,          
-            'params': {},
-            'dspyDriverParams': None}              
-
-        dspys_dict['displays'][dn_nm]['params']['displayChannels'] = [output_chan.name]
-
-def _set_blender_dspy_dict(layer, dspys_dict, dspy_drv, rman_scene, expandTokens, do_optix_denoise=False):   
+def _set_blender_dspy_dict(layer, dspys_dict, dspy_drv, rman_scene, expandTokens):
 
     from .envconfig_utils import envconfig
 
@@ -324,10 +290,6 @@ def _set_blender_dspy_dict(layer, dspys_dict, dspy_drv, rman_scene, expandTokens
         display_driver = BLENDER_TO_RMAN_DSPY.get(rman_scene.bl_scene.render.image_settings.file_format, 'openexr')
         if display_driver == 'openexr':
             param_list.SetInteger('asrgba', 1)              
-
-    if display_driver == 'blender' and do_optix_denoise:   
-        aov_denoise = True   
-        param_list.SetInteger("use_optix_denoiser", 1)        
 
     # add beauty (Ci,a)
     dspy_params = {}                        
@@ -450,9 +412,6 @@ def _set_blender_dspy_dict(layer, dspys_dict, dspy_drv, rman_scene, expandTokens
             'params': dspy_params,
             'dspyDriverParams': param_list}   
 
-    if do_optix_denoise:
-        _add_optix_denoiser_channels(dspys_dict, rman_scene)                           
-
 def _get_real_chan_name(chan):
     """ Get the real channel name
     Channels with a light group will have the light group
@@ -519,7 +478,7 @@ def _add_chan_to_dpsychan_list(rm, rm_rl, dspys_dict, chan):
         dspys_dict['channels'][ch_name] = d      
     
 
-def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens, do_optix_denoise=False):
+def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
 
     rm = rman_scene.bl_scene.renderman
     display_driver = dspy_drv
@@ -556,16 +515,12 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens, d
             param_list = rman_scene.rman.Types.ParamList()
             dspy_driver_settings = getattr(aov, '%s_settings' % display_driver)
             property_utils.set_node_rixparams(dspy_driver_settings, None, param_list, None)            
-        elif display_driver == 'blender': 
+        elif display_driver == 'blender':
             if rman_scene.is_viewport_render:
                 if aov.name != 'beauty':
-                    display_driver = 'null'  
-            if display_driver == 'blender' and do_optix_denoise:
-                aov_denoise = True
-                param_list = rman_scene.rman.Types.ParamList()
-                param_list.SetInteger("use_optix_denoiser", 1)
+                    display_driver = 'null'
 
-        if rman_scene.rman_bake:            
+        if rman_scene.rman_bake:
             filePath = rm.path_bake_illum_ptc
             if rm.rman_bake_illum_mode == '2D':
                 filePath = rm.path_bake_illum_img                
@@ -708,10 +663,7 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens, d
                 'camera': aov.camera,
                 'bake_mode': None,
                 'params': dspy_params,
-                'dspyDriverParams': param_list}  
-
-    if do_optix_denoise:
-        _add_optix_denoiser_channels(dspys_dict, rman_scene)            
+                'dspyDriverParams': param_list}
 
 def _set_rman_holdouts_dspy_dict(dspys_dict, dspy_drv, rman_scene, expandTokens, include_holdouts=True):
 
@@ -856,30 +808,24 @@ def get_dspy_dict(rman_scene, expandTokens=True, include_holdouts=True):
 
     dspys_dict = {'displays': OrderedDict(), 'channels': {}}
     display_driver = None
-    do_optix_denoise = False
 
     if rman_scene.is_interactive:
         display_driver = rman_scene.ipr_render_into
         if rm.blender_ipr_denoiser == RFB_DENOISER_AI:
-            display_driver = 'quicklyNoiseless' 
-        elif rm.blender_ipr_denoiser == RFB_DENOISER_OPTIX:
-            do_optix_denoise = True
+            display_driver = 'quicklyNoiseless'
 
-    elif (not rman_scene.external_render): 
+    elif (not rman_scene.external_render):
         # if preview render
         # we ignore the display driver setting in the AOV and render to whatever
         # render_into is set to
         display_driver = rman_scene.rman_render.rman_render_into
-        if display_driver == "blender":
-            if rm.blender_denoiser == RFB_DENOISER_OPTIX:
-                do_optix_denoise = True
-            
-    if rm_rl:     
-        _set_rman_dspy_dict(rm_rl, dspys_dict, display_driver, rman_scene, expandTokens, do_optix_denoise=do_optix_denoise)        
+
+    if rm_rl:
+        _set_rman_dspy_dict(rm_rl, dspys_dict, display_driver, rman_scene, expandTokens)
 
     else:
         # We're using blender's layering system
-        _set_blender_dspy_dict(layer, dspys_dict, display_driver, rman_scene, expandTokens, do_optix_denoise=do_optix_denoise)       
+        _set_blender_dspy_dict(layer, dspys_dict, display_driver, rman_scene, expandTokens)
 
     if rm.render_rman_stylized:
         _add_stylized_channels(dspys_dict, display_driver, rman_scene, expandTokens)           

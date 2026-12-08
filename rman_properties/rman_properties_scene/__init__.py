@@ -53,10 +53,7 @@ class RendermanSceneSettings(RmanBasePropertyGroup, bpy.types.PropertyGroup):
     def update_scene_solo_light(self, context):
         from ... import rman_render
         rr = rman_render.RmanRender.get_rman_render()        
-        if self.solo_light:
-            rr.rman_scene_sync.update_solo_light(context)
-        else:
-            rr.rman_scene_sync.update_un_solo_light(context)
+        rr.rman_scene_sync.update_solo_light(context)
 
     solo_light: BoolProperty(name="Solo Light", update=update_scene_solo_light, default=False)
 
@@ -178,6 +175,10 @@ class RendermanSceneSettings(RmanBasePropertyGroup, bpy.types.PropertyGroup):
     roz_stats_iterations: IntProperty(name='Iterations', subtype='PERCENTAGE', min=0, max=100, get=get_roz_stats_iterations)
 
     renderman_version: StringProperty(name="RenderMan Version", default='')
+
+    # batch render settings
+    batch_xpu_mode: StringProperty(name="batch_xpu_mode", default="")
+    batch_xpu_devices: StringProperty(name="batch_xpu_devices", default="")
 
 classes = [         
     RendermanSceneSettings

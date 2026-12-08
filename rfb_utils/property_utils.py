@@ -600,8 +600,11 @@ def is_vstruct_and_linked(node, param):
 
     if 'vstructmember' not in meta.keys():
         return False
-
+    
     vstruct_name, vstruct_member = meta['vstructmember'].split('.')
+    if vstruct_name not in node.inputs:
+        return False
+
     if node.inputs[vstruct_name].is_linked:
         from_socket = node.inputs[vstruct_name].links[0].from_socket
         from_socket_node = from_socket.node

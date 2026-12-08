@@ -106,7 +106,7 @@ class RfbBaseQtAppTimed(bpy.types.Operator):
 
 def get_rman_qt_wrapper():
     try:
-        from rman_utils.vendor.Qt import QtWidgets, QtCore
+        from rman_utils.vendor.Qt import QtWidgets, QtCore, QtGui
         class RmanQtWrapper(QtWidgets.QDialog):
 
             def __init__(self):
@@ -125,6 +125,30 @@ def get_rman_qt_wrapper():
 
             def closeEvent(self, event):
                 event.accept()
+
+            def addMenu(self, menu_container):
+                container_layout = QtWidgets.QHBoxLayout(menu_container)
+                self.menu_bar = QtWidgets.QMenuBar(self)
+                self.file_menu = self.menu_bar.addMenu("&File")
+                close_action = QtGui.QAction("&Close", self)
+                close_action.triggered.connect(self.accept)  # Closes dialog with 'Accepted' result
+                self.file_menu.addAction(close_action)
+
+                self.window_menu = self.menu_bar.addMenu("&Window")
+                if RFB_PLATFORM != "macOS":
+                    ontop_action = QtGui.QAction("&Window Always on Top", self)
+                    ontop_action.setCheckable(True)
+                    ontop_action.setChecked(False)
+                    ontop_action.triggered.connect(self.ontop_action_toggled)
+                    self.window_menu.addAction(ontop_action)        
+
+                container_layout.addWidget(self.menu_bar)  
+                return container_layout    
+
+            def ontop_action_toggled(self):
+                is_enabled = self.sender().isChecked()         
+                self.setWindowFlag(QtCore.Qt.WindowType.WindowStaysOnTopHint, is_enabled)
+                self.show()                          
 
         return RmanQtWrapper
     except ModuleNotFoundError:

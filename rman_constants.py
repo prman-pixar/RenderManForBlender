@@ -2,8 +2,8 @@ import os
 import bpy
 import sys
 
-RFB_ADDON_VERSION_MAJOR = 27
-RFB_ADDON_VERSION_MINOR = 4
+RFB_ADDON_VERSION_MAJOR = 28
+RFB_ADDON_VERSION_MINOR = 0
 RFB_ADDON_VERSION_PATCH = 0
 RFB_ADDON_VERSION = (RFB_ADDON_VERSION_MAJOR, RFB_ADDON_VERSION_MINOR, RFB_ADDON_VERSION_PATCH)
 RFB_ADDON_VERSION_STRING = '%d.%d.%d' % (RFB_ADDON_VERSION_MAJOR, RFB_ADDON_VERSION_MINOR, RFB_ADDON_VERSION_PATCH)
@@ -14,17 +14,13 @@ BLENDER_VERSION_MINOR = bpy.app.version[1]
 BLENDER_VERSION_PATCH = bpy.app.version[2]
 
 BLENDER_VERSION = bpy.app.version
-
-# Starting with Blender 3.5, the bgl module is considered deprecated
-# addons are to use the gpu module
-USE_GPU_MODULE = BLENDER_VERSION >= (3, 5, 0)
-
-# Starting with Blender 3.6, Blender will now hand us metaballs in the depsgraph as meshes
-# we can ignore "META" objects
-META_AS_MESH = BLENDER_VERSION >= (3, 6, 0)
-
-# curve nodes were added in Blender 3.3
-BLENDER_HAS_CURVES_NODE = BLENDER_VERSION >= (3, 3, 0) 
+BLENDER_APP_DIR = os.path.dirname(bpy.app.binary_path)
+if sys.platform == "darwin":
+    # remove the MacOS part of the path
+    BLENDER_APP_DIR = os.path.dirname(BLENDER_APP_DIR)
+    BLENDER_DATA_DIR = os.path.join(BLENDER_APP_DIR, "Resources", "%d.%d" % (BLENDER_VERSION_MAJOR, BLENDER_VERSION_MINOR))
+else:
+    BLENDER_DATA_DIR = os.path.join(BLENDER_APP_DIR, "%d.%d" % (BLENDER_VERSION_MAJOR, BLENDER_VERSION_MINOR))
 
 # Check if we are using Blender 4.1
 BLENDER_41 = BLENDER_VERSION >= (4, 1, 0)
@@ -35,8 +31,8 @@ BLENDER_44 = BLENDER_VERSION >= (4, 4, 0)
 # Check if we are using Blender 5.0
 BLENDER_50 = BLENDER_VERSION >= (5, 0, 0)
 
-BLENDER_SUPPORTED_VERSION_MAJOR = 3
-BLENDER_SUPPORTED_VERSION_MINOR = 6
+BLENDER_SUPPORTED_VERSION_MAJOR = 4
+BLENDER_SUPPORTED_VERSION_MINOR = 5
 BLENDER_SUPPORTED_VERSION_PATCH = 0
 BLENDER_SUPPORTED_VERSION = (BLENDER_SUPPORTED_VERSION_MAJOR, BLENDER_SUPPORTED_VERSION_MINOR, BLENDER_SUPPORTED_VERSION_PATCH)
 
@@ -45,7 +41,7 @@ BLENDER_PYTHON_VERSION_MAJOR = pyver.major
 BLENDER_PYTHON_VERSION_MINOR = pyver.minor
 BLENDER_PYTHON_VERSION = '%s.%s' % (pyver.major, pyver.minor)
 
-RMAN_SUPPORTED_VERSION_MAJOR = 27
+RMAN_SUPPORTED_VERSION_MAJOR = 28
 RMAN_SUPPORTED_VERSION_MINOR = 0
 RMAN_SUPPORTED_VERSION_BETA = ''
 RMAN_SUPPORTED_VERSION = (RMAN_SUPPORTED_VERSION_MAJOR, RMAN_SUPPORTED_VERSION_MINOR, RMAN_SUPPORTED_VERSION_BETA)
@@ -53,7 +49,7 @@ RMAN_SUPPORTED_VERSION_STRING = '%d.%d%s' % (RMAN_SUPPORTED_VERSION_MAJOR, RMAN_
 
 RFB_SCENE_VERSION_MAJOR = RMAN_SUPPORTED_VERSION_MAJOR
 RFB_SCENE_VERSION_MINOR = RMAN_SUPPORTED_VERSION_MINOR
-RFB_SCENE_VERSION_PATCH = 2
+RFB_SCENE_VERSION_PATCH = 0
 RFB_SCENE_VERSION_STRING = '%d.%d.%d' % (RFB_SCENE_VERSION_MAJOR, RFB_SCENE_VERSION_MINOR, RFB_SCENE_VERSION_PATCH)
 
 RFB_ADDON_DESCRIPTION = 'RenderMan %d.%d integration' % (RMAN_SUPPORTED_VERSION_MAJOR, RMAN_SUPPORTED_VERSION_MINOR)
@@ -95,10 +91,11 @@ RMAN_STYLIZED_FILTERS = [
 
 RMAN_STYLIZED_XPU_FILTERS= [
     "PxrStylizedHatchingSampleXPU",
+    "PxrStylizedToonSampleXPU",
     "PxrStylizedLinesXPU",
     "PxrStylizedCanvasXPU",
     "PxrStylizedPainterlyBrushXPU",
-    "PxrStylizedToonXPU"
+    "PxrStylizedPainterlySmearXPU"
 ]
 
 # These lights should be set as Blender AREA light type.
@@ -110,7 +107,15 @@ RMAN_AREA_LIGHT_TYPES = [
     "PxrDistantLight"
 ]
 
-RMAN_STYLIZED_PATTERNS = ["PxrStylizedControl", "PxrStylizedPainterlyBrushControl"]
+RMAN_STYLIZED_PATTERNS = [
+    "PxrStylizedControl",
+    "PxrStylizedToonControl",
+    "PxrStylizedLinesControl",
+    "PxrStylizedHatchControl",
+    "PxrStylizedLightControl",
+    "PxrStylizedPainterlyBrushControl",
+    "PxrStylizedPainterlySmearControl"
+]
 RMAN_UTILITY_PATTERN_NAMES = [
                             "utilityPattern",
                             "userColor",

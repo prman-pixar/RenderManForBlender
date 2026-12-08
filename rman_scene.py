@@ -49,6 +49,7 @@ from . import rman_constants
 from .rfb_logger import rfb_log
 from .rman_sg_nodes.rman_sg_node import RmanSgNode
 
+from copy import copy
 import bpy
 import os
 import sys
@@ -117,6 +118,7 @@ class RmanScene(object):
         self.obj_hash = dict()
         self.moving_objects = dict()
         self.rman_prototypes = dict()
+        self.rman_grease_pencils = list()
 
         self.motion_steps = set()
         self.main_camera = None
@@ -129,9 +131,12 @@ class RmanScene(object):
         self.viewport_render_res_mult = 1.0
         self.num_object_instances = 0
         self.num_objects_in_viewlayer = 0
-        self.objects_in_viewlayer = list()
-        self.all_lightfilters = list()
-        self.all_lights = list()
+        self.objects_in_viewlayer = set()
+        self.all_lightfilters = set()
+        self.all_lights = set()
+        self.objects_in_viewlayer = set()
+        self.all_lightfilters = set()
+        self.all_lights = set()
 
         self.ipr_render_into = 'blender'
 
@@ -193,7 +198,7 @@ class RmanScene(object):
         self.rman_translators['DELAYED_LOAD_ARCHIVE'] = RmanDraTranslator(rman_scene=self)
         self.rman_translators['PROCEDURAL_RUN_PROGRAM'] = RmanRunProgramTranslator(rman_scene=self)
         self.rman_translators['OPENVDB'] = RmanOpenVDBTranslator(rman_scene=self)
-        self.rman_translators['GPENCIL'] = RmanGPencilTranslator(rman_scene=self)
+        self.rman_translators['GREASEPENCIL'] = RmanGPencilTranslator(rman_scene=self)
         self.rman_translators['MESH'] = RmanMeshTranslator(rman_scene=self)
         self.rman_translators['QUADRIC'] = RmanQuadricTranslator(rman_scene=self)
         self.rman_translators['FLUID'] = RmanFluidTranslator(rman_scene=self)
@@ -220,6 +225,7 @@ class RmanScene(object):
         self.moving_objects.clear()
         self.rman_prototypes.clear()
         self.all_lights.clear()
+        self.rman_grease_pencils.clear()
 
         self.main_camera = None
         self.render_default_light = False
@@ -242,107 +248,102 @@ class RmanScene(object):
         self.bl_scene = depsgraph.scene_eval
         self.bl_view_layer = depsgraph.view_layer_eval
         self._find_renderman_layer()   
-        string_utils.set_var('layer', self.bl_view_layer.name.replace(' ', '_'))    
+        string_utils.set_var('layer', self.bl_view_layer.name.replace(' ', '_'))   
 
-    def export_for_final_render(self, depsgraph, sg_scene, bl_view_layer):
+    def _setup_export_context(self, depsgraph, sg_scene, context=None, bl_view_layer=None, check_motion_blur=False):
+        self.reset()
         self.sg_scene = sg_scene
-        self.context = bpy.context
+        self.context = context or bpy.context
         self.bl_scene = depsgraph.scene_eval
         self.bl_view_layer = bl_view_layer
         self._find_renderman_layer()
         self.depsgraph = depsgraph
-        self.do_motion_blur = self.bl_scene.renderman.motion_blur
+        if check_motion_blur:
+            self.do_motion_blur = self.bl_scene.renderman.motion_blur
+        else:
+            self.do_motion_blur = False     
+
+    def _export_scene_preamble(self, baking=False):  
+
+        self.render_default_light = self.bl_scene.renderman.render_default_light
+
+        # update tokens
+        string_utils.set_var('scene', self.bl_scene.name.replace(' ', '_'))
+        string_utils.set_var('layer', self.bl_view_layer.name.replace(' ', '_'))
+
+        self.bl_frame_current = self.bl_scene.frame_current
+        rfb_log().debug("Creating root scene graph node")
+        rman_root_sg_node = self.export_root_sg_node()       
+
+        rfb_log().debug("Calling export_materials()")
+        self.export_materials([m for m in self.depsgraph.ids if isinstance(m, bpy.types.Material)])
+
+        rfb_log().debug("Calling txmake_all()")
+        texture_utils.get_txmanager().rman_scene = self
+        texture_utils.get_txmanager().txmake_all(blocking=True)
+
+        self.scene_any_lights = self._scene_has_lights()    
+
+        if baking:
+            rm = self.bl_scene.renderman
+            attrs = rman_root_sg_node.GetAttributes()
+            attrs.SetFloat("dice:worlddistancelength", rm.rman_bake_illlum_density)
+            rman_root_sg_node.SetAttributes(attrs)            
+
+    def _export_options_and_cameras(self, baking=False):
+        self.export_searchpaths()
+        self.export_global_options()
+        self.export_hider()
+        self.export_viewlayer_overrides()
+        self.export_integrator()
+        self.export_cameras([c for c in self.depsgraph.objects if isinstance(c.data, bpy.types.Camera)])
+
+        # export default light
+        self.export_defaultlight()
+        self.main_camera.sg_node.AddChild(self.default_light)        
+
+        if baking:
+            rm = self.bl_scene.renderman
+            options = self.sg_scene.GetOptions()
+            bake_resolution = int(rm.rman_bake_illlum_res)
+            options.SetIntegerArray(self.rman.Tokens.Rix.k_Ri_FormatResolution, (bake_resolution, bake_resolution), 2)
+            self.sg_scene.SetOptions(options)            
+
+    def export_for_final_render(self, context, depsgraph, sg_scene, bl_view_layer):
+        self._setup_export_context(depsgraph, sg_scene, context=context, bl_view_layer=bl_view_layer, check_motion_blur=True)
         return self.export()
 
-    def export_for_bake_render(self, depsgraph, sg_scene, bl_view_layer):
-        self.sg_scene = sg_scene
-        self.context = bpy.context
-        self.bl_scene = depsgraph.scene_eval
-        self.bl_view_layer = bl_view_layer
-        self._find_renderman_layer()
-        self.depsgraph = depsgraph
-        self.do_motion_blur = self.bl_scene.renderman.motion_blur
+    def export_for_bake_render(self, context, depsgraph, sg_scene, bl_view_layer):
+        self._setup_export_context(depsgraph, sg_scene, context=context, bl_view_layer=bl_view_layer, check_motion_blur=True)
 
         if self.bl_scene.renderman.hider_type == 'BAKE_BRICKMAP_SELECTED':
             self.export_bake_brickmap_selected()
         else:
             self.export_bake_render_scene()
 
-    def export_for_interactive_render(self, context, depsgraph, sg_scene):
-        self.sg_scene = sg_scene
-        self.context = context
-        self.bl_view_layer = depsgraph.view_layer_eval
-        self.bl_scene = depsgraph.scene_eval
-        self._find_renderman_layer()
-        self.depsgraph = depsgraph
-        self.do_motion_blur = False
-
+    def export_for_interactive_render(self, context, depsgraph, sg_scene, bl_view_layer):
+        self._setup_export_context(depsgraph, sg_scene, context=context, bl_view_layer=bl_view_layer)
         return self.export()
 
-    def export_for_rib_selection(self, context, sg_scene):
+    def export_for_rib_selection(self, context, depsgraph, sg_scene, bl_view_layer):
         self.reset()
-        self.bl_scene = context.scene
-        self.bl_frame_current = self.bl_scene.frame_current
-        self.sg_scene = sg_scene
-        self.context = context
-        self.depsgraph = context.evaluated_depsgraph_get()
-        self.bl_view_layer = self.depsgraph.view_layer_eval
-        self._find_renderman_layer()
-
+        self._setup_export_context(depsgraph, sg_scene, context=context, bl_view_layer=bl_view_layer)
         self.export_root_sg_node()
-        self.export_materials([m for m in self.depsgraph.ids if isinstance(m, bpy.types.Material)])
+        self._export_scene_preamble()
         self.export_data_blocks(selected_objects=True)
 
-    def export_for_swatch_render(self, depsgraph, sg_scene):
-        self.sg_scene = sg_scene
-        self.context = bpy.context #None
-        self.bl_scene = depsgraph.scene_eval
-        self.depsgraph = depsgraph
-        self.do_motion_blur = False
+    def export_for_swatch_render(self, context, depsgraph, sg_scene, bl_view_layer):
+        self._setup_export_context(depsgraph, sg_scene, context=context, bl_view_layer=bl_view_layer)
         self.export_swatch_render_scene()
 
     def export(self):
 
-        self.reset()
-
-        self.render_default_light = self.bl_scene.renderman.render_default_light
-
-        # update variables
-        string_utils.set_var('scene', self.bl_scene.name.replace(' ', '_'))
-        string_utils.set_var('layer', self.bl_view_layer.name.replace(' ', '_'))
-
-        self.bl_frame_current = self.bl_scene.frame_current
-        string_utils.update_frame_token(self.bl_frame_current)
-
-        rfb_log().debug("Creating root scene graph node")
-        self.export_root_sg_node()
-
-        rfb_log().debug("Calling export_materials()")
-        #self.export_materials(bpy.data.materials)
-        self.export_materials([m for m in self.depsgraph.ids if isinstance(m, bpy.types.Material)])
-
-        # tell the texture manager to start converting any unconverted textures
-        # normally textures are converted as they are added to the scene
-        rfb_log().debug("Calling txmake_all()")
-        texture_utils.get_txmanager().rman_scene = self
-        texture_utils.get_txmanager().txmake_all(blocking=True)
-
-        self.scene_any_lights = self._scene_has_lights()
-
+        self._export_scene_preamble()
         rfb_log().debug("Calling export_data_blocks()")
         if not self.export_data_blocks():
             return False
-
-        self.export_searchpaths()
-        self.export_global_options()
-        self.export_hider()
-        self.export_integrator()
-
-        self.export_cameras([c for c in self.depsgraph.objects if isinstance(c.data, bpy.types.Camera)])
-
-        # export default light
-        self.export_defaultlight()
-        self.main_camera.sg_node.AddChild(self.default_light)
+        
+        self._export_options_and_cameras()
 
         self.export_displays()
         self.export_samplefilters()
@@ -355,55 +356,22 @@ class RmanScene(object):
 
         self.rman_render.stats_mgr.set_export_stats("Finished Export", 1.0)
         self.num_object_instances = len(self.depsgraph.object_instances)
-        visible_objects = getattr(self.context, 'visible_objects', list())
+        visible_objects = getattr(self.context, 'visible_objects', set())
         self.num_objects_in_viewlayer = len(visible_objects)
-        self.objects_in_viewlayer = [o for o in visible_objects]
+        self.objects_in_viewlayer = set(visible_objects)
 
-        if self.is_interactive:
-            self.export_viewport_stats()
-        else:
-            self.export_stats()
+        self.export_stats()
 
         return True
 
     def export_bake_render_scene(self):
-        self.reset()
 
-        # update tokens
-        string_utils.set_var('scene', self.bl_scene.name.replace(' ', '_'))
-        string_utils.set_var('layer', self.bl_view_layer.name.replace(' ', '_'))
-
-        self.bl_frame_current = self.bl_scene.frame_current
-        rfb_log().debug("Creating root scene graph node")
-        self.export_root_sg_node()
-
-        rfb_log().debug("Calling export_materials()")
-        self.export_materials([m for m in self.depsgraph.ids if isinstance(m, bpy.types.Material)])
-
-        rfb_log().debug("Calling txmake_all()")
-        texture_utils.get_txmanager().rman_scene = self
-        texture_utils.get_txmanager().txmake_all(blocking=True)
-
-        self.scene_any_lights = self._scene_has_lights()
-
-        rm = self.bl_scene.renderman
-        rman_root_sg_node = self.get_root_sg_node()
-        attrs = rman_root_sg_node.GetAttributes()
-        attrs.SetFloat("dice:worlddistancelength", rm.rman_bake_illlum_density)
-        rman_root_sg_node.SetAttributes(attrs)
-
+        self._export_scene_preamble(baking=True)
         rfb_log().debug("Calling export_data_blocks()")
-        self.export_data_blocks()
+        if not self.export_data_blocks():
+            return False
 
-        self.export_searchpaths()
-        self.export_global_options()
-        self.export_hider()
-        self.export_integrator()
-        self.export_cameras([c for c in self.depsgraph.objects if isinstance(c.data, bpy.types.Camera)])
-
-        # export default light
-        self.export_defaultlight()
-        self.main_camera.sg_node.AddChild(self.default_light)
+        self._export_options_and_cameras(baking=True)
 
         self.export_bake_displays()
         self.export_samplefilters()
@@ -413,59 +381,19 @@ class RmanScene(object):
             rfb_log().debug("Calling export_instances_motion()")
             self.export_instances_motion()
 
-        options = self.sg_scene.GetOptions()
-        bake_resolution = int(rm.rman_bake_illlum_res)
-        options.SetIntegerArray(self.rman.Tokens.Rix.k_Ri_FormatResolution, (bake_resolution, bake_resolution), 2)
-        self.sg_scene.SetOptions(options)
-
     def export_bake_brickmap_selected(self):
-        self.reset()
 
-        # update variables
-        string_utils.set_var('scene', self.bl_scene.name.replace(' ', '_'))
-        string_utils.set_var('layer', self.bl_view_layer.name.replace(' ', '_'))
-
-        self.bl_frame_current = self.bl_scene.frame_current
-        rfb_log().debug("Creating root scene graph node")
-        self.export_root_sg_node()
-
-        rfb_log().debug("Calling export_materials()")
-        self.export_materials([m for m in self.depsgraph.ids if isinstance(m, bpy.types.Material)])
-        rfb_log().debug("Calling txmake_all()")
-        texture_utils.get_txmanager().rman_scene = self
-        texture_utils.get_txmanager().txmake_all(blocking=True)
-
-        self.scene_any_lights = self._scene_has_lights()
-
-        rm = self.bl_scene.renderman
-        rman_root_sg_node = self.get_root_sg_node()
-        attrs = rman_root_sg_node.GetAttributes()
-        attrs.SetFloat("dice:worlddistancelength", rm.rman_bake_illlum_density)
-        rman_root_sg_node.SetAttributes(attrs)
-
-        self.export_searchpaths()
-        self.export_global_options()
-        self.export_hider()
-        self.export_integrator()
-        self.export_cameras([c for c in self.depsgraph.objects if isinstance(c.data, bpy.types.Camera)])
-
-        # export default light
-        self.export_defaultlight()
-        self.main_camera.sg_node.AddChild(self.default_light)
-
+        self._export_scene_preamble(baking=True)
         ob = self.context.active_object
-        self.export_materials([m for m in self.depsgraph.ids if isinstance(m, bpy.types.Material)])
         objects_needed = [x.original for x in self.bl_scene.objects if object_utils._detect_primitive_(x) == 'LIGHT']
         objects_needed.append(ob.original)
-        self.export_data_blocks(objects_list=objects_needed)
+        if not self.export_data_blocks(objects_list=objects_needed):
+            return False        
+
+        self._export_options_and_cameras(baking=True)
 
         self.export_samplefilters()
         self.export_displayfilters()
-
-        options = self.sg_scene.GetOptions()
-        bake_resolution = int(rm.rman_bake_illlum_res)
-        options.SetIntegerArray(self.rman.Tokens.Rix.k_Ri_FormatResolution, (bake_resolution, bake_resolution), 2)
-        self.sg_scene.SetOptions(options)
 
         # Display
         display_driver = 'pointcloud'
@@ -479,7 +407,6 @@ class RmanScene(object):
         self.main_camera.sg_camera_node.SetDisplay(display)
 
     def export_swatch_render_scene(self):
-        self.reset()
 
         # options
         options = self.sg_scene.GetOptions()
@@ -520,7 +447,8 @@ class RmanScene(object):
         self.export_materials([m for m in self.depsgraph.ids if isinstance(m, bpy.types.Material)])
         rfb_log().debug("Calling export_data_blocks()")
 
-        self.export_data_blocks()
+        if not self.export_data_blocks():
+            return False    
 
     def cancel_requested(self):
         try:
@@ -540,26 +468,26 @@ class RmanScene(object):
         if self.use_blender_light_link: 
             self.all_lights = scene_utils.get_all_lights(self.bl_scene, include_light_filters=True)
         else:
-            self.all_lightfilters = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)]
-            self.all_lights = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)]
+            self.all_lightfilters = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)}
+            self.all_lights = {string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)}
         
         root_sg = self.get_root_sg_node()
         attrs = rixattrs
         if rixattrs is None:
             attrs = root_sg.GetAttributes()    
-        if not self.use_blender_light_link:            
-            all_lightfilters = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lightfilters(self.bl_scene)]
+        all_lightfilters = copy(self.all_lightfilters)
+        if not self.use_blender_light_link:
+
             if rm.invert_light_linking:
-                all_lights = [string_utils.sanitize_node_name(l.name) for l in scene_utils.get_all_lights(self.bl_scene, include_light_filters=False)]
+                all_lights = copy(self.all_lights)
                 for ll in rm.light_links:
                     light_ob = ll.light_ob
                     light_nm = string_utils.sanitize_node_name(light_ob.name)
                     light_props = shadergraph_utils.get_rman_light_properties_group(light_ob)
                     if light_props.renderman_light_role == 'RMAN_LIGHT':
-                        if light_nm in all_lights:
-                            all_lights.remove(light_nm)
-                    elif light_nm in all_lightfilters:
-                        all_lightfilters.remove(light_nm)
+                        all_lights.discard(light_nm)
+                    else:
+                        all_lightfilters.discard(light_nm)
 
                 if all_lights:
                     attrs.SetString(self.rman.Tokens.Rix.k_lighting_subset, ' '. join(all_lights) )
@@ -622,16 +550,19 @@ class RmanScene(object):
 
         self.set_root_lightlinks(rixattrs=attrs)
         root_sg.SetAttributes(attrs)
+        return root_sg
 
     def get_root_sg_node(self):
         return self.sg_scene.Root()
+    
+    def export_material(self, mat):
+        db_name = object_utils.get_db_name(mat)
+        rman_sg_material = self.rman_translators['MATERIAL'].export(mat.original, db_name)
+        return rman_sg_material       
 
     def export_materials(self, materials):
         for mat in materials:
-            db_name = object_utils.get_db_name(mat)
-            rman_sg_material = self.rman_translators['MATERIAL'].export(mat.original, db_name)
-            if rman_sg_material:
-                self.rman_materials[mat.original] = rman_sg_material
+            self.rman_materials[mat.original] = self.export_material(mat)
 
     def check_visibility(self, instance, ob_eval=None):
         if not self.is_interactive:
@@ -710,9 +641,14 @@ class RmanScene(object):
         if rman_sg_node.rman_sg_particle_group_node:
             if (len(ob_eval.particle_systems) > 0) and ob_inst.show_particles:
                 rman_sg_group.sg_node.AddChild(rman_sg_node.rman_sg_particle_group_node.sg_node)
+                rman_sg_group.rman_sg_particle_group_node = rman_sg_node.rman_sg_particle_group_node
 
         # Attach any material overrides
-        if is_empty_instancer or instance_parent:
+        if rman_type == "GREASEPENCIL":
+            # we don't need to attach materials for grease pencils
+            # this is already done for us in the translator
+            pass
+        elif is_empty_instancer or instance_parent:
             if instance_parent.renderman.rman_material_override:
                 rman_sg_group.sg_node.SetMaterial(None)
             else:
@@ -768,6 +704,10 @@ class RmanScene(object):
         if rman_type == "META":
             # meta/blobbies are already in world space. Their instances don't need to
             # set a transform.
+            return rman_sg_group
+        elif rman_type == "GREASEPENCIL":
+            # same thing with grease pencils. We convert the points to world space
+            # in rman_gpencil_translator
             return rman_sg_group           
         rman_sg_group.sg_node.SetInheritTransform(False) # we don't want to inherit the transform                
         rman_group_translator.update_transform(ob_inst, rman_sg_group)
@@ -815,13 +755,46 @@ class RmanScene(object):
             if rman_type == 'LIGHT':
                 self.check_solo_light(rman_sg_node, ob_eval)
 
-            if rman_type in object_utils._RMAN_NO_INSTANCES_:
+            if rman_type in object_utils.RMAN_NO_INSTANCES:
                 continue
 
             self.export_instance(ob_eval, ob_inst, rman_sg_node, rman_type, instance_parent, psys)
-            rfb_log().debug("   Exported %d/%d instances... (%s)" % (i, total, ob.name))   
+            rfb_log().debug("   Exported %d/%d instances... (%s)", i, total, ob.name)   
             self.rman_render.stats_mgr.set_export_stats("Exported (%s)" % ob.name,i/total, total) 
         return True
+    
+    def export_data_block_particles(self, proto_key, ob, rman_sg_node):
+        subframes = []
+        if self.do_motion_blur:
+            subframes = scene_utils._get_subframes_(2, self.bl_scene)
+            self.motion_steps.update(subframes)
+
+        particles_group_db = ''
+        rman_sg_node.rman_sg_particle_group_node = self.rman_translators['GROUP'].export(None, particles_group_db)
+
+        psys_translator = self.rman_translators['PARTICLES']
+        for psys in ob.particle_systems:
+            rman_sg_particles = psys_translator.export(ob, psys, psys.name)
+            if not rman_sg_particles:
+                continue
+
+            psys_translator.set_motion_steps(rman_sg_particles, subframes)
+            if psys.settings.type == "HAIR":
+                if not self.do_motion_blur or psys.settings.renderman.do_velocity_blur:
+                    # for hair, only call update here if we're doing velocity blur
+                    # or we're not motion blurring.
+                    # if we're doing non-velocity motion blur, we call update later
+                    # on in export_instances_motion
+                    psys_translator.update(ob, psys, rman_sg_particles)
+                #psys_translator.update(ob, psys, rman_sg_particles)    
+            else:                    
+                psys_translator.update(ob, psys, rman_sg_particles)
+
+            ob_psys = self.rman_particles.get(proto_key, dict())
+            ob_psys[psys.settings.original] = rman_sg_particles
+            self.rman_particles[proto_key] = ob_psys
+            rman_sg_node.rman_sg_particle_group_node.sg_node.AddChild(rman_sg_particles.sg_node)        
+
 
     def export_data_block(self, proto_key, ob):
         rman_type = object_utils._detect_primitive_(ob)
@@ -844,6 +817,8 @@ class RmanScene(object):
         rman_sg_node.create_sg_attributes(ob)
         rman_sg_node.rman_type = rman_type
         self.rman_prototypes[proto_key] = rman_sg_node
+        if rman_type == "GREASEPENCIL":
+            self.rman_grease_pencils.append(rman_sg_node)
 
         # set deformation motion segments
         mb_deform_segs = -1
@@ -880,37 +855,7 @@ class RmanScene(object):
 
         if len(ob.particle_systems) > 0:
             # Deal with any particles now.
-            subframes = []
-            if self.do_motion_blur:
-                subframes = scene_utils._get_subframes_(2, self.bl_scene)
-                self.motion_steps.update(subframes)
-
-            particles_group_db = ''
-            rman_sg_node.rman_sg_particle_group_node = self.rman_translators['GROUP'].export(None, particles_group_db)
-
-            psys_translator = self.rman_translators['PARTICLES']
-            for psys in ob.particle_systems:
-                psys_db_name = '%s' % psys.name
-                rman_sg_particles = psys_translator.export(ob, psys, psys_db_name)
-                if not rman_sg_particles:
-                    continue
-
-                psys_translator.set_motion_steps(rman_sg_particles, subframes)
-                if psys.settings.type == "HAIR":
-                    if not self.do_motion_blur or psys.settings.renderman.do_velocity_blur:
-                        # for hair, only call update here if we're doing velocity blur
-                        # or we're not motion blurring.
-                        # if we're doing non-velocity motion blur, we call update later
-                        # on in export_instances_motion
-                        psys_translator.update(ob, psys, rman_sg_particles)
-                    #psys_translator.update(ob, psys, rman_sg_particles)    
-                else:                    
-                    psys_translator.update(ob, psys, rman_sg_particles)
-
-                ob_psys = self.rman_particles.get(proto_key, dict())
-                ob_psys[psys.settings.original] = rman_sg_particles
-                self.rman_particles[proto_key] = ob_psys
-                rman_sg_node.rman_sg_particle_group_node.sg_node.AddChild(rman_sg_particles.sg_node)
+            self.export_data_block_particles(proto_key, ob, rman_sg_node)
 
         if rman_type == 'EMPTY':
             self._export_hidden_instance(ob, rman_sg_node)
@@ -931,6 +876,15 @@ class RmanScene(object):
         return rman_sg_node
 
     def export_instances_motion(self, selected_objects=False):
+
+        # helper function to figure out if the segment is
+        # in the motion steps list
+        def _motion_step_index(motion_steps, seg):                                                                                                                 
+            try:                                                                                                                                                         
+                return motion_steps.index(seg)
+            except ValueError:                                                                                                                                           
+                return 0  
+
         origframe = self.bl_scene.frame_current
         motion_steps = sorted(list(self.motion_steps))
 
@@ -959,11 +913,7 @@ class RmanScene(object):
             # update camera
             if not first_sample and self.main_camera.is_transforming and seg in self.main_camera.motion_steps:
                 cam_translator =  self.rman_translators['CAMERA']
-                idx = -1
-                for i, s in enumerate(self.main_camera.motion_steps):
-                    if s == seg:
-                        idx = i
-                        break
+                idx = _motion_step_index(self.main_camera.motion_steps, seg)
                 cam_translator.update_transform(self.depsgraph.scene_eval.camera, self.main_camera, idx, time_samp)
 
             rfb_log().debug(" Export Sample: %i" % samp)
@@ -986,14 +936,14 @@ class RmanScene(object):
                     psys = ob_inst.particle_system
                     instance_parent = ob_inst.parent
 
-                rman_type = object_utils._detect_primitive_(ob)
-                if rman_type in object_utils._RMAN_NO_INSTANCES_:
-                    continue
-
                 # if an object is not an instance, check if it's a moving object
                 if not ob_inst.is_instance:
                     if ob.name_full not in self.moving_objects:
-                        continue
+                        continue                    
+
+                rman_type = object_utils._detect_primitive_(ob)
+                if rman_type in object_utils.RMAN_NO_INSTANCES:
+                    continue
 
                 for psys in ob.particle_systems:
                     if psys.settings.type != 'HAIR' or object_utils.is_particle_instancer(psys):
@@ -1022,33 +972,24 @@ class RmanScene(object):
 
                 # transformation blur
                 if rman_sg_group.is_transforming and seg in rman_sg_group.motion_steps:
-                    idx = 0
-                    for i, s in enumerate(rman_sg_group.motion_steps):
-                        if s == seg:
-                            idx = i
-                            break
-
+                    idx = _motion_step_index(rman_sg_group.motion_steps, seg)
                     if first_sample:
                         rman_group_translator.update_transform_num_samples(rman_sg_group, rman_sg_group.motion_steps ) 
                     rman_group_translator.update_transform_sample( ob_inst, rman_sg_group, idx, time_samp)
 
                 # deformation blur
-                sampled = deform_sampled.get(rman_sg_node, list())
+                sampled = deform_sampled.get(rman_sg_node, set())
                 if rman_sg_node.is_deforming and seg in rman_sg_node.deform_motion_steps and seg not in sampled:
                     rman_type = rman_sg_node.rman_type
-                    if rman_type in ['MESH', 'FLUID', 'CURVES']:
+                    if rman_type in object_utils.DEFORMING_BLUR_OBJECT_TYPES:
                         translator = self.rman_translators.get(rman_type, None)                        
                         if translator :
-                            deform_idx = 0
-                            for i, s in enumerate(rman_sg_node.deform_motion_steps):
-                                if s == seg:
-                                    deform_idx = i
-                                    break
+                            deform_idx = _motion_step_index(rman_sg_node.deform_motion_steps, seg)
                             if first_sample:
                                 translator.update(ob, rman_sg_node)
                             else:
                                 translator.export_deform_sample(rman_sg_node, ob, deform_idx)
-                            sampled.append(seg)
+                            sampled.add(seg)
                             deform_sampled[rman_sg_node] = sampled
 
         #self.rman_render.bl_engine.frame_set(origframe, subframe=0)
@@ -1118,6 +1059,18 @@ class RmanScene(object):
 
     def get_rman_sg_material(self, ob, psys=None, parent=None):
         # return the rman_sg_material node for this object
+
+        # check if there is a view_layer override material
+        rm_ly = self.bl_view_layer.rman_overrides
+        if rm_ly.override and rm_ly.rman_material_override:
+            mat = rm_ly.rman_material_override
+            rman_sg_material = self.rman_materials.get(rm_ly.rman_material_override.original, None)
+            if not rman_sg_material:
+                rman_sg_material = self.export_material(rm_ly.rman_material_override.original)
+                self.rman_materials[mat.original] = rman_sg_material
+            if rman_sg_material:
+                return (mat, rman_sg_material)
+                
         if psys:
             psys_settings = psys.settings
             if not object_utils.is_particle_instancer(psys=None, particle_settings=psys_settings):
@@ -1259,6 +1212,17 @@ class RmanScene(object):
                     anyDenoise = True
                     break
 
+        self.sg_scene.SetOptions(options)
+
+    def export_viewlayer_overrides(self):
+        rm = self.bl_view_layer.rman_overrides
+        if not rm.override:
+            return
+        options = self.sg_scene.GetOptions()
+        # set any properties marked riopt in the config file
+        for prop_name, meta in rm.prop_meta.items():
+            if rm.is_property_set(prop_name):
+                property_utils.set_rioption_bl_prop(options, prop_name, meta, rm)        
         self.sg_scene.SetOptions(options)
 
     def export_global_options(self):
@@ -1430,14 +1394,6 @@ class RmanScene(object):
         world = self.bl_scene.world
 
         output = shadergraph_utils.find_node(world, 'RendermanDisplayfiltersOutputNode')
-        if not output:
-            # put in a default background color, using world color, then bail
-            if not self.world_df_node:
-                self.world_df_node = self.rman.SGManager.RixSGShader("DisplayFilter", "PxrBackgroundDisplayFilter", "__rman_world_df")
-            params = self.world_df_node.params
-            params.SetColor("backgroundColor", self.bl_scene.world.color[:3])
-            self.sg_scene.SetDisplayFilter([self.world_df_node])
-            return
 
         for bl_df_node in shadergraph_utils.find_displayfilter_nodes(world):
             if not bl_df_node.is_active:
@@ -1464,6 +1420,68 @@ class RmanScene(object):
             property_utils.property_group_to_rixparams(bl_df_node, rman_sg_node, rman_df_node, ob=world, force_write=self.is_xpu)
             display_filter_names.append(df_name)
             displayfilters_list.append(rman_df_node)
+
+        '''
+        stylized_canvas_node = "PxrStylizedCanvas"
+        if self.is_xpu:
+            stylized_canvas_node = "PxrStylizedCanvasXPU"
+
+        for rman_gp in self.rman_grease_pencils:
+            blend_mode_map = {
+                'REGULAR': 'bg',
+                'MULTIPLY': 'multiply',
+                'HARDLIGHT': 'hardlight',
+                'DIVIDE': 'divide',
+                'SUBTRACT': 'linearburn',
+                'ADD': 'plus',
+            }
+
+            for i in range(0, len(rman_gp.layer_info)-1):
+                lyr_info = rman_gp.layer_info[i]
+                next_lyr_info = rman_gp.layer_info[i+1]
+                layer_idx = lyr_info["layer_idx"]
+                if i == 0:
+                    fg_aov = "%s_%s_%d" % (lyr_info["object"], lyr_info["name"], layer_idx)
+                    bg_aov = "%s_%s_%d" % (next_lyr_info["object"], next_lyr_info["name"], next_lyr_info["layer_idx"])
+                else:
+                    fg_aov = "Ci"
+                    bg_aov = "%s_%s_%d" % (next_lyr_info["object"], next_lyr_info["name"], next_lyr_info["layer_idx"])
+
+                df_name = "df_%s_%d" % (lyr_info["name"], i)
+                rman_df_node = self.rman.SGManager.RixSGShader("DisplayFilter", stylized_canvas_node, df_name)
+                params = rman_df_node.params
+                if self.is_xpu:
+                    params.SetString("FG_Layer", "aov")
+                    params.SetString("fg_canvas_aov_string", fg_aov)
+                    params.SetString("BG_Layer", "aov")
+                    params.SetString("bg_canvas_aov_string", bg_aov)                
+                    params.SetString("Comp_Mode", blend_mode_map[lyr_info["blend_mode"]])
+                    params.SetFloat("Mix", lyr_info["opacity"])
+                    params.SetString("Canvas_Aov_String_Output", "Ci")
+                    params.SetInteger("Ignore_Alpha_Switch", 0)
+                else:
+                    params.SetString("Layer", "aov")
+                    params.SetString("canvas_aov_string", fg_aov)
+                    params.SetString("BG_Layer", "aov")
+                    params.SetString("bg_canvas_aov_string", bg_aov)                
+                    params.SetString("Comp_Mode", blend_mode_map[lyr_info["blend_mode"]])
+                    params.SetFloat("Mix", lyr_info["opacity"])
+                    params.SetString("Canvas_Aov_String_Output", "Ci")
+                    params.SetInteger("Ignore_Alpha_Switch", 0)                    
+                
+                display_filter_names.append(df_name)
+                displayfilters_list.append(rman_df_node)
+        '''                
+
+        if not output:
+            # put in a default background color, using world color, then bail
+            if not self.world_df_node:
+                self.world_df_node = self.rman.SGManager.RixSGShader("DisplayFilter", "PxrBackgroundDisplayFilter", "__rman_world_df")
+            params = self.world_df_node.params
+            params.SetColor("backgroundColor", self.bl_scene.world.color[:3])
+            #self.sg_scene.SetDisplayFilter([self.world_df_node])
+            display_filter_names.append("__rman_world_df")
+            displayfilters_list.append(self.world_df_node)                    
 
         if len(display_filter_names) > 1:
             df_name = "rman_displayfilter_combiner"
@@ -1528,14 +1546,18 @@ class RmanScene(object):
 
         self.sg_scene.SetSampleFilter(samplefilters_list)
 
-    def export_bake_displays(self):
-        rm = self.bl_scene.renderman
-        sg_displays = []
-        displaychannels = []
-        display_driver = None
-        cams_to_dspys = dict()
+    def _build_gp_display_channels(self):
+        channels = dict()
+        for rman_gp in self.rman_grease_pencils:
+            for lyr_info in rman_gp.layer_info:
+                chan_name = "%s_%s_%d" % (lyr_info["object"], lyr_info["name"], lyr_info["layer_idx"])
+                chan_type = "color"
+                channels[chan_name] = {"rman_type": chan_type, "source": "%s lpe:C<O.'%s'>" % (chan_type, chan_name)}
+        return channels           
 
-        dspys_dict = display_utils.get_dspy_dict(self)
+    def _build_display_channels(self, dspys_dict):
+        rm = self.bl_scene.renderman
+        displaychannels = []
 
         for chan_name, chan_params in dspys_dict['channels'].items():
             chan_type = chan_params['channelType']['value']
@@ -1546,15 +1568,19 @@ class RmanScene(object):
             chan_exposure = chan_params['exposure']['value']
             chan_filter = chan_params['filter']['value']
             chan_statistics = chan_params['statistics']['value']
+            chan_shadowthreshold = chan_params['shadowthreshold']['value']
+            if chan_type == 'float[2]':
+                chan_type = self.rman.Tokens.Rix.k_float2
             displaychannel = self.rman.SGManager.RixSGDisplayChannel(chan_type, chan_name)
-            if chan_source:
+            if chan_source and chan_source != '':
                 if "lpe" in chan_source:
                     displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, '%s %s' % (chan_type, chan_source))
                 else:
-                    displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, chan_source)
+                    displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, '%s' % (chan_source))
 
             displaychannel.params.SetFloatArray("exposure", chan_exposure, 2)
             displaychannel.params.SetFloatArray("remap", [chan_remap_a, chan_remap_b, chan_remap_c], 3)
+            displaychannel.params.SetFloat("shadowthreshold", chan_shadowthreshold)
 
             if chan_filter != 'default':
                 displaychannel.params.SetString("filter", chan_filter)
@@ -1562,11 +1588,42 @@ class RmanScene(object):
                 # Use the global filter.
                 # This is temporary until RixSceneGraph/riley gets fixed
                 displaychannel.params.SetString("filter", rm.ri_displayFilter)
-                displaychannel.params.SetFloatArray("filterwidth", rm.ri_displayFilterSize, 2)                
+                displaychannel.params.SetFloatArray("filterwidth", rm.ri_displayFilterSize, 2)
 
             if chan_statistics and chan_statistics != 'none':
                 displaychannel.params.SetString("statistics", chan_statistics)
             displaychannels.append(displaychannel)
+
+        for chan_name, info in self._build_gp_display_channels().items():
+            displaychannel = self.rman.SGManager.RixSGDisplayChannel(info["rman_type"], chan_name)
+            displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, info["source"])
+            displaychannels.append(displaychannel)           
+
+        for rman_gp in self.rman_grease_pencils:
+            for lyr_info in rman_gp.layer_info:
+                chan_name = "%s_%s_%d" % (lyr_info["object"], lyr_info["name"], lyr_info["layer_idx"])
+                chan_type = "color"
+                displaychannel = self.rman.SGManager.RixSGDisplayChannel(chan_type, chan_name)
+                displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, "%s lpe:C<O.'%s'>" % (chan_type, chan_name))
+                displaychannels.append(displaychannel)
+
+        return displaychannels 
+    
+    def _assign_displays_to_cameras(self, cams_to_dspys):
+        for cam_sg_node,cam_dspys in cams_to_dspys.items():
+            #cam = self.rman_cameras.get(db_name, None)
+            if not cam_sg_node:
+                continue
+            if cam_sg_node != self.main_camera:
+                cam_sg_node.sg_camera_node.SetRenderable(2)
+            cam_sg_node.sg_camera_node.SetDisplay(cam_dspys)        
+
+    def export_bake_displays(self):
+        rm = self.bl_scene.renderman
+        dspys_dict = display_utils.get_dspy_dict(self)
+        displaychannels = self._build_display_channels(dspys_dict)
+        display_driver = None
+        cams_to_dspys = dict()
 
         # baking requires we only do one channel per display. So, we create a new display
         # for each channel
@@ -1633,63 +1690,25 @@ class RmanScene(object):
                             cam_dspys.append(display)
                             cams_to_dspys[cam_sg_node] = cam_dspys
 
-        for cam_sg_node,cam_dspys in cams_to_dspys.items():
-            #cam = self.rman_cameras.get(db_name, None)
-            if not cam_sg_node:
-                continue
-            if cam_sg_node != self.main_camera:
-                cam_sg_node.sg_camera_node.SetRenderable(2)
-            cam_sg_node.sg_camera_node.SetDisplay(cam_dspys)
-
+        self._assign_displays_to_cameras(cams_to_dspys)
         self.sg_scene.SetDisplayChannel(displaychannels)
 
     def export_displays(self):
         rm = self.bl_scene.renderman
-        sg_displays = []
-        displaychannels = []
+        dspys_dict = display_utils.get_dspy_dict(self)
+        displaychannels = self._build_display_channels(dspys_dict)
         display_driver = None
         cams_to_dspys = dict()
-
-        dspys_dict = display_utils.get_dspy_dict(self)
-        for chan_name, chan_params in dspys_dict['channels'].items():
-            chan_type = chan_params['channelType']['value']
-            chan_source = chan_params['channelSource']['value']
-            chan_remap_a = chan_params['remap_a']['value']
-            chan_remap_b = chan_params['remap_b']['value']
-            chan_remap_c = chan_params['remap_c']['value']
-            chan_exposure = chan_params['exposure']['value']
-            chan_filter = chan_params['filter']['value']
-            chan_statistics = chan_params['statistics']['value']
-            chan_shadowthreshold = chan_params['shadowthreshold']['value']
-            if chan_type == 'float[2]':
-                chan_type = self.rman.Tokens.Rix.k_float2
-            displaychannel = self.rman.SGManager.RixSGDisplayChannel(chan_type, chan_name)
-            if chan_source and chan_source != '':
-                if "lpe" in chan_source:
-                    displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, '%s %s' % (chan_type, chan_source))
-                else:
-                    displaychannel.params.SetString(self.rman.Tokens.Rix.k_source, '%s' % (chan_source))
-
-            displaychannel.params.SetFloatArray("exposure", chan_exposure, 2)
-            displaychannel.params.SetFloatArray("remap", [chan_remap_a, chan_remap_b, chan_remap_c], 3)
-            displaychannel.params.SetFloat("shadowthreshold", chan_shadowthreshold)
-
-            if chan_filter != 'default':
-                displaychannel.params.SetString("filter", chan_filter)
-            else:
-                # Use the global filter.
-                # This is temporary until RixSceneGraph/riley gets fixed
-                displaychannel.params.SetString("filter", rm.ri_displayFilter)
-                displaychannel.params.SetFloatArray("filterwidth", rm.ri_displayFilterSize, 2)
-
-            if chan_statistics and chan_statistics != 'none':
-                displaychannel.params.SetString("statistics", chan_statistics)
-            displaychannels.append(displaychannel)
-
+        
         for dspy,dspy_params in dspys_dict['displays'].items():
             display_driver = dspy_params['driverNode']
             dspy_file_name = dspy_params['filePath']
-            display = self.rman.SGManager.RixSGShader("Display", display_driver, dspy_file_name)
+            if rman_constants.RFB_PLATFORM == "macOS" and display_driver == "quicklyNoiseless":
+                # on macOS, for quicklyNoiseless, switch to using the full path to the display driver
+                # without this, we seem to be getting a (relative path not allowed in hardened program) error
+                display = self.rman.SGManager.RixSGShader("Display", os.path.join(envconfig().rmantree, 'lib', 'plugins', 'd_quicklyNoiseless.so'), dspy_file_name)    
+            else:
+                display = self.rman.SGManager.RixSGShader("Display", display_driver, dspy_file_name)
             channels = ','.join(dspy_params['params']['displayChannels'])
             dspydriver_params = dspy_params['dspyDriverParams']
             if dspydriver_params:
@@ -1726,32 +1745,10 @@ class RmanScene(object):
             cam_dspys.append(display)
             cams_to_dspys[cam_sg_node] = cam_dspys
 
-        for cam_sg_node,cam_dspys in cams_to_dspys.items():
-            #cam = self.rman_cameras.get(db_name, None)
-            if not cam_sg_node:
-                continue
-            if cam_sg_node != self.main_camera:
-                cam_sg_node.sg_camera_node.SetRenderable(2)
-            cam_sg_node.sg_camera_node.SetDisplay(cam_dspys)
-
+        self._assign_displays_to_cameras(cams_to_dspys)
         self.sg_scene.SetDisplayChannel(displaychannels)
 
-    def export_stats(self):
-
-        stats_mgr = self.rman_render.stats_mgr
-        rm = self.bl_scene.renderman
-
-        integrator = 'PxrPathTracer'
-        world = self.bl_scene.world
-
-        bl_integrator_node = shadergraph_utils.find_integrator_node(world)
-        if bl_integrator_node:
-            integrator = bl_integrator_node.bl_label
-        stats_mgr._integrator = integrator
-        #stats_mgr._minSamples = rm.hider_minSamples
-        stats_mgr._maxSamples = rm.hider_maxSamples
-
-    def export_viewport_stats(self, integrator=''):
+    def export_stats(self, integrator=''):
 
         stats_mgr = self.rman_render.stats_mgr
         rm = self.bl_scene.renderman
@@ -1763,7 +1760,11 @@ class RmanScene(object):
             if bl_integrator_node:
                 integrator = bl_integrator_node.bl_label
         stats_mgr._integrator = integrator
-        #stats_mgr._minSamples = rm.ipr_hider_minSamples
-        stats_mgr._maxSamples = rm.ipr_hider_maxSamples
-        stats_mgr._decidither = rm.hider_decidither
-        stats_mgr._res_mult = int(self.viewport_render_res_mult*100)
+        if self.is_interactive: 
+            #stats_mgr._minSamples = rm.ipr_hider_minSamples
+            stats_mgr._maxSamples = rm.ipr_hider_maxSamples
+            stats_mgr._decidither = rm.hider_decidither
+            stats_mgr._res_mult = int(self.viewport_render_res_mult*100)
+        else:
+            #stats_mgr._minSamples = rm.hider_minSamples
+            stats_mgr._maxSamples = rm.hider_maxSamples

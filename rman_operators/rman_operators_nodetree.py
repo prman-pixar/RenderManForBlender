@@ -213,6 +213,14 @@ class SHADING_OT_add_renderman_nodetree(bpy.types.Operator):
         # nt = bpy.data.node_groups.new(idblock.name,
         #                              type='RendermanPatternGraph')
         #nt.use_fake_user = True
+        is_grease_pencil = (idblock.grease_pencil is not None) if idtype == "material" else False
+        gp_mat = None
+        if is_grease_pencil:
+            mat = bpy.data.materials.new("rman_" + idblock.name)
+            idblock.renderman.rman_material_override = mat
+            gp_mat = idblock.grease_pencil
+            idblock = mat
+
         if not idblock.use_nodes:
             idblock.use_nodes = True
         nt = idblock.node_tree
@@ -220,8 +228,8 @@ class SHADING_OT_add_renderman_nodetree(bpy.types.Operator):
         if idtype == 'material':
             shadergraph_utils.hide_cycles_nodes(idblock)
             output = nt.nodes.new('RendermanOutputNode')
-            if idblock.grease_pencil:
-                shadergraph_utils.convert_grease_pencil_mat(idblock, nt, output)
+            if is_grease_pencil:
+                shadergraph_utils.convert_grease_pencil_mat(idblock, gp_mat, nt, output)
 
             else:
                 bxdf_node_name = rman_bl_nodes.__BL_NODES_MAP__[self.properties.bxdf_name]
@@ -579,9 +587,17 @@ class PRMAN_OT_New_Material_Override(bpy.types.Operator):
         return get_bxdf_items()  
 
     bxdf_name: EnumProperty(items=get_type_items, name="Bxdf Name")
+    context: EnumProperty(
+        items=(('OBJECT', "OBJECT", ""),
+            ('MATERIAL', "MATERIAL", "")),
+        default = 'OBJECT'
+    )
 
     def execute(self, context):
-        ob = context.object
+        if self.context == "OBJECT":
+            ob = context.object
+        elif self.context == "MATERIAL":
+            ob = context.material
         bxdf_name = self.bxdf_name
         mat = bpy.data.materials.new(bxdf_name)
         ob.renderman.rman_material_override = mat
@@ -603,7 +619,8 @@ class PRMAN_OT_New_Material_Override(bpy.types.Operator):
 
         output.inputs[3].hide = True
         default.update_mat(mat)
-        ob.update_tag(refresh={'OBJECT'})
+        if self.context == "OBJECT":
+            ob.update_tag(refresh={'OBJECT'})
 
         return {"FINISHED"}  
 
@@ -965,7 +982,36 @@ class PRMAN_OT_Arrange_Nodes(bpy.types.Operator):
                 node_list.append(n)
         if len(node_list) > 0:
             self.arrange_nodes(node_list, 0) 
-        return {"FINISHED"}             
+        return {"FINISHED"}     
+
+class PRMAN_OT_Convert_Nodetree_Meshlight(bpy.types.Operator):
+    bl_idname = "node.convert_to_meshlight"
+    bl_label = "Convert to Mesh Light"
+    bl_description = "Convert this material into a mesh light material"
+    bl_options = {"INTERNAL"}
+
+    def execute(self, context):
+        mat = context.material
+        nt = mat.node_tree
+
+        output = shadergraph_utils.is_renderman_nodetree(mat)
+        if not output:
+            output = nt.nodes.new('RendermanOutputNode')
+        geoLight = nt.nodes.new('PxrMeshLightLightNode')
+        geoLight.location[0] -= 300
+        geoLight.location[1] -= 420
+        nt.links.new(geoLight.outputs[0], output.inputs[1])
+
+        # add PxrBlack Bxdf
+        default = nt.nodes.new('PxrBlackBxdfNode')
+        default.location = output.location
+        default.location[0] -= 300
+        nt.links.new(default.outputs[0], output.inputs[0])
+
+        output.inputs[3].hide = True        
+        default.update_mat(mat)           
+
+        return {"FINISHED"}               
 
 classes = [
     SHADING_OT_convert_all_renderman_nodetree,
@@ -988,7 +1034,8 @@ classes = [
     PRMAN_MT_Select_Nodetree_Downstream,
     PRMAN_MT_Select_Nodetree_Upstream,
     PRMAN_OT_Convert_BlImage_Nodes,
-    PRMAN_OT_Arrange_Nodes   
+    PRMAN_OT_Arrange_Nodes,
+    PRMAN_OT_Convert_Nodetree_Meshlight   
 ]
 
 def register():

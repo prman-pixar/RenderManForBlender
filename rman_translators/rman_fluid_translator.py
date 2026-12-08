@@ -7,11 +7,12 @@ from ..rfb_utils import scenegraph_utils
 from ..rfb_utils import particles_utils
 from ..rfb_utils import object_utils
 from ..rfb_utils import mesh_utils
+from ..rfb_utils.timer_utils import time_this
 from ..rfb_logger import rfb_log
 from mathutils import Matrix
 import bpy
 import os
-import gzip
+import numpy as np
 
 def locate_openVDB_cache(cache_dir, frameNum):
     if not bpy.data.is_saved:
@@ -156,10 +157,10 @@ class RmanFluidTranslator(RmanTranslator):
         do_motion = self.rman_scene.do_motion_blur
         P, next_P, width = particles_utils.get_particles(ob, psys, inv_mtx, cur_frame, get_next_P=do_motion)        
 
-        if not P:
+        if not P.any():
             return
 
-        nm_pts = len(P)
+        nm_pts = int(len(P)/3)
         sg_node.Define(nm_pts)          
 
         primvar = sg_node.GetPrimVars()
@@ -171,11 +172,11 @@ class RmanFluidTranslator(RmanTranslator):
         particles_utils.get_primvars_particle(primvar, cur_frame, psys, [cur_frame], 0)      
         
         if do_motion:
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex", 0) 
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, next_P, "vertex", 1)  
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P.data, "vertex", 0) 
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, next_P.data, "vertex", 1)  
         else:
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex")               
-        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, width, "vertex")
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P.data, "vertex")               
+        primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, width.data, "vertex")
         super().export_object_primvars(ob, primvar)
         sg_node.SetPrimVars(primvar)
 
@@ -208,6 +209,7 @@ class RmanFluidTranslator(RmanTranslator):
         super().export_object_primvars(ob, primvar)               
         rman_sg_fluid.rman_sg_volume_node.SetPrimVars(primvar)
 
+    @time_this
     def update_fluid(self, ob, rman_sg_fluid, fluid_data):
 
         fluid_res = fluid_data.domain_resolution
@@ -217,12 +219,21 @@ class RmanFluidTranslator(RmanTranslator):
         primvar.SetString(self.rman_scene.rman.Tokens.Rix.k_Ri_type, "box")
         primvar.SetFloatArray(self.rman_scene.rman.Tokens.Rix.k_Ri_Bound, transform_utils.convert_ob_bounds(ob.bound_box), 6)
 
-        primvar.SetFloatDetail("density", fluid_data.density_grid, "varying")
-        primvar.SetFloatDetail("flame", fluid_data.flame_grid, "varying")   
-        primvar.SetFloatDetail("heat", fluid_data.heat_grid, "varying")
-        primvar.SetColorDetail("color", [item for index, item in enumerate(fluid_data.color_grid) if index % 4 != 0], "varying")
-        primvar.SetVectorDetail("velocity", fluid_data.velocity_grid, "varying")
-        primvar.SetFloatDetail("temperature", fluid_data.temperature_grid, "varying")
+        density = np.array(fluid_data.density_grid, dtype=np.float32)                                                                                                    
+        flame = np.array(fluid_data.flame_grid, dtype=np.float32)                                                    
+        heat = np.array(fluid_data.heat_grid, dtype=np.float32)                                                                                                          
+        temperature = np.array(fluid_data.temperature_grid, dtype=np.float32)        
+        velocity = np.array(fluid_data.velocity_grid, dtype=np.float32)                                   
+                                                                                                                                                                        
+        primvar.SetFloatDetail("density", density.data, "varying")                                                   
+        primvar.SetFloatDetail("flame", flame.data, "varying")                                                                                                           
+        primvar.SetFloatDetail("heat", heat.data, "varying")                                                                                                             
+        primvar.SetFloatDetail("temperature", temperature.data, "varying")                                                                                                                                                                                                                                                                        
+        primvar.SetVectorDetail("velocity", velocity.data, "varying")        
+
+        color_grid = np.array(fluid_data.color_grid, dtype=np.float32)
+        color_rgb = np.ascontiguousarray(color_grid.reshape(-1, 4)[:, :3].flatten())
+        primvar.SetColorDetail("color", color_rgb.data, "varying")           
         scenegraph_utils.export_vol_aggregate(self.rman_scene.bl_scene, primvar, ob)
         super().export_object_primvars(ob, primvar)
         rman_sg_fluid.rman_sg_volume_node.SetPrimVars(primvar)         

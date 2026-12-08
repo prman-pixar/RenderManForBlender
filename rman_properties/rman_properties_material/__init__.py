@@ -8,6 +8,16 @@ import bpy
 class RendermanMaterialSettings(RmanBasePropertyGroup, bpy.types.PropertyGroup):
     rman_config_name: StringProperty(name='rman_config_name',
                                     default='rman_properties_material') 
+    
+    def matrial_override_update(self, context):
+        if self.id_data:
+            self.id_data.update_tag()
+
+    rman_material_override: PointerProperty(
+        name='Material',
+        type=bpy.types.Material,
+        description="Override the attached material. This is useful for attaching different materials to instances, or for objects that Blender doesn't allow for materials (ex: Empty).",
+        update=matrial_override_update)    
 
 classes = [         
     RendermanMaterialSettings

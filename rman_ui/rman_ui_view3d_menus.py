@@ -47,6 +47,10 @@ class VIEW3D_MT_renderman_add_object_menu(Menu):
         layout.separator()
         layout.menu('VIEW3D_MT_renderman_add_object_volumes_menu', icon_value=bpy.types.VIEW3D_MT_renderman_add_object_volumes_menu.get_icon_id())
         layout.separator()        
+
+        layout.separator()
+        layout.menu('VIEW3D_MT_renderman_add_object_usd_menu', icon_value=bpy.types.VIEW3D_MT_renderman_add_object_usd_menu.get_icon_id())
+        layout.separator()
      
         rman_icon = rfb_icons.get_icon("rman_CreateArchive")
         op = layout.operator('object.rman_add_rman_geo', text='RIB Archive', icon_value=rman_icon.icon_id)
@@ -78,10 +82,9 @@ class VIEW3D_MT_renderman_add_object_menu(Menu):
         
         op = layout.operator('object.rman_add_rman_geo', text='Brickmap Geometry')
         op.rman_prim_type = 'BRICKMAP'
-        op.rman_default_name = 'BrickmapGeo'          
+        op.rman_default_name = 'BrickmapGeo'
         op.bl_prim_type = ''
         op.rman_open_filebrowser = True
-
 class VIEW3D_MT_renderman_add_object_volumes_menu(Menu):
     bl_label = "Volumes"
     bl_idname = "VIEW3D_MT_renderman_add_object_volumes_menu"
@@ -109,7 +112,25 @@ class VIEW3D_MT_renderman_add_object_volumes_menu(Menu):
         op = layout.operator('object.rman_add_rman_geo', text='Volume Box', icon_value=rman_icon.icon_id)
         op.rman_prim_type = 'RI_VOLUME'
         op.rman_default_name = 'RiVolume'   
-        op.rman_open_filebrowser = False                      
+        op.rman_open_filebrowser = False      
+
+class VIEW3D_MT_renderman_add_object_usd_menu(Menu):
+    bl_label = "USD"
+    bl_idname = "VIEW3D_MT_renderman_add_object_usd_menu"
+
+    @classmethod
+    def poll(cls, context):
+        rd = context.scene.render
+        return rd.engine == 'PRMAN_RENDER' 
+
+    @classmethod
+    def get_icon_id(cls):
+        return rfb_icons.get_icon("usd_logo").icon_id                     
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator('renderman.import_usd_assets', text='Import USD Assets', icon='IMPORT')
+        layout.operator('renderman.export_usd_assets', text='Export USD Assets', icon='EXPORT')                         
 
 
 class VIEW3D_MT_renderman_add_object_quadrics_menu(Menu):
@@ -119,7 +140,8 @@ class VIEW3D_MT_renderman_add_object_quadrics_menu(Menu):
     @classmethod
     def poll(cls, context):
         rd = context.scene.render
-        return rd.engine == 'PRMAN_RENDER'
+        variant = context.scene.renderman.renderVariant
+        return rd.engine == 'PRMAN_RENDER' and variant == 'ris'
 
     def draw(self, context):
         layout = self.layout
@@ -224,7 +246,7 @@ class VIEW3D_MT_renderman_object_context_menu(Menu):
         layout.separator()
         layout.label(text='Groups')
         layout.menu('VIEW3D_MT_RM_Add_Selected_To_ObjectGroup_Menu', text='Trace Sets')     
-        layout.menu('VIEW3D_MT_RM_Add_Selected_To_LightMixer_Menu', text='Light Mixer Groups')  
+        layout.menu('VIEW3D_MT_RM_Add_Selected_To_LightMixer_Menu', text='Light Mixer')  
         layout.menu('VIEW3D_MT_RM_LightLinking_Menu', text='Light Linking') 
         layout.menu('VIEW3D_MT_RM_Volume_Aggregates_Menu', text='Volume Aggregates')  
         layout.separator()
@@ -633,9 +655,8 @@ class VIEW3D_MT_RM_Dev_Menu(bpy.types.Menu):
         layout.operator('renderman.start_debug_server') 
         layout.operator('renderman.run_unit_tests')
         layout.operator('renderman.rfb_zip_addon')  
-        if context.scene.renderman.rfb_disgust or envconfig().getenv('RILEY_CAPTURE'):
-            layout.separator()
-            layout.operator('renderman.open_disgust_trace')
+        layout.separator()
+        layout.operator('renderman.open_disgust_trace')
         layout.separator()        
         if envconfig().getenv('RFB_DUMP_RIB'):
             layout.operator('renderman.open_dump_rib')
@@ -670,6 +691,7 @@ classes = [
     VIEW3D_MT_renderman_add_object_menu,
     VIEW3D_MT_renderman_add_object_quadrics_menu,
     VIEW3D_MT_renderman_add_object_volumes_menu,
+    VIEW3D_MT_renderman_add_object_usd_menu,
     VIEW3D_MT_renderman_object_context_menu,
     VIEW3D_MT_RM_Add_Selected_To_ObjectGroup_Menu,
     VIEW3D_MT_RM_Add_Selected_To_LightMixer_Menu,

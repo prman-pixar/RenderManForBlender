@@ -4,23 +4,108 @@ from ..rfb_utils import string_utils
 from ..rfb_utils import shadergraph_utils
 from ..rfb_utils import upgrade_utils
 from ..rfb_utils.display_utils import BLENDER_TO_RMAN_DSPY
-from ..rfb_utils.envconfig_utils import envconfig
 from ..rman_constants import RMAN_FAKE_NODEGROUP, BLENDER_50
 from bpy.app.handlers import persistent
 import bpy
-import os
-import re
 import sys
+import argparse
             
 
 ORIGINAL_BL_FILEPATH = None
 ORIGINAL_BL_FILE_FORMAT = None
 ORIGINAL_BL_MEDIA_FORMAT = None
 
-def set_qn_env_vars(bl_scene):
-    if not bl_scene or not isinstance(bl_scene, bpy.types.Scene):
-        bl_scene = bpy.context.scene
-    envconfig().set_qn_env_vars(bl_scene)
+@persistent
+def parse_overrides(filepath):
+    # only parse if we are in background/batch mode
+    if not bpy.app.background:
+        return
+    
+    args = sys.argv
+    if "-P" in args or "--python" in args:
+        # don't parse if we're running a script
+        return
+    
+    if '--' not in args:
+        return
+
+    # look for a scene name that we are trying to override
+    scene = bpy.context.scene
+    scene_name = None
+    if "-S" in args:
+        scene_name = args[args.index("-S") + 1]
+    elif "--scene" in args:
+        scene_name = args[args.index("--scene") + 1]
+
+    if scene_name and scene_name in bpy.data.scenes:
+        scene = bpy.data.scenes[scene_name]    
+
+    # now, grab all arguments after --
+    args = args[args.index("--")+ 1:]   
+
+    parser = argparse.ArgumentParser(prog="RenderMan for Blender",
+usage="""
+Arguments/overrides must come after all standard Blender argumenst and after -- Ex:
+
+blender -b foo.blend -f 1 -- --minSamples 256 ...
+
+Note, if there are matching view layer overrides already these will not override those. 
+"""
+                                     )
+    parser.add_argument(
+        "--minSamples",
+        default=None,
+        type=int,
+        help="Override the minSamples setting in the scene"
+    )
+    parser.add_argument(
+        "--maxSamples",
+        default=None,
+        type=int,
+        help="Override the maxSamples setting in the scene"
+    )    
+    parser.add_argument(
+        "--pixelVariance",
+        default=None,
+        type=float,
+        help="Override the pixelVariance setting in the scene"
+    )    
+    parser.add_argument(
+        "--variant",
+        default=None,
+        choices=["RIS", "XPU"],
+        help="Override the render variant the scene is using. Possible chocies are RIS and XPU"
+    )   
+    parser.add_argument(
+        "--xpumode",
+        default=None,
+        type=str,
+        choices=['xpu', 'xpucpu', 'xpugpu'],
+        help="Override the devices XPU will use. Possible choices are: xpu, xpucpu, xpugpu"
+    )
+    parser.add_argument(
+        "--xpudevices",
+        default=None,
+        type=str,
+        help="Explicitly pass in the list of devices XPU should use. Ex: cpu,gpu0,gpu1. This takes precedence over the --xpumode argument"
+    )    
+
+    parsed_args = parser.parse_args(args)
+    if parsed_args.minSamples is not None:
+        scene.renderman.hider_minSamples = parsed_args.minSamples
+    if parsed_args.maxSamples is not None:
+        scene.renderman.hider_maxSamples = parsed_args.maxSamples
+    if parsed_args.pixelVariance is not None:
+        scene.renderman.ri_pixelVariance = parsed_args.pixelVariance
+    if parsed_args.variant is not None:
+        if parsed_args.variant == 'RIS':
+            scene.renderman.renderVariant = 'ris'
+        elif parsed_args.variant == 'XPU':
+            scene.renderman.renderVariant = 'xpu'
+    if parsed_args.xpumode is not None:
+        scene.renderman.batch_xpu_mode = parsed_args.xpumode
+    if parsed_args.xpudevices is not None:
+        scene.renderman.batch_xpu_devices = parsed_args.xpudevices        
 
 @persistent
 def rman_load_post(bl_scene):
@@ -32,7 +117,6 @@ def rman_load_post(bl_scene):
     texture_utils.txmanager_load_cb(bl_scene)
     upgrade_utils.upgrade_scene(bl_scene)
     scene_utils.add_global_vol_aggregate()
-    set_qn_env_vars(bl_scene)
 
 @persistent
 def rman_save_pre(bl_scene):
@@ -158,6 +242,10 @@ def register():
     if rman_load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(rman_load_post)
 
+    # load_post handler to handle command line argument overrides
+    if bpy.app.background and parse_overrides not in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.append(parse_overrides)
+
     # save_pre handler
     if rman_save_pre not in bpy.app.handlers.save_pre:
         bpy.app.handlers.save_pre.append(rman_save_pre)
@@ -190,6 +278,9 @@ def unregister():
 
     if rman_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(rman_load_post)
+
+    if bpy.app.background and parse_overrides in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(parse_overrides)        
 
     if rman_save_pre in bpy.app.handlers.save_pre:
         bpy.app.handlers.save_pre.remove(rman_save_pre)

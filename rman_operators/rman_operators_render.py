@@ -1,4 +1,5 @@
 from ..rfb_utils import filepath_utils
+from ..rfb_utils import string_utils
 from ..rfb_utils.envconfig_utils import envconfig
 from ..rman_render import RmanRender
 from ..rfb_logger import rfb_log
@@ -382,14 +383,18 @@ class PRMAN_OT_Open_Disgust_Trace(bpy.types.Operator):
     def poll(cls, context):
         if context.engine != "PRMAN_RENDER":
             return False
-        disgust_path = envconfig().getenv('RILEY_CAPTURE')
+        disgust_path = envconfig().getenv('RILEY_CAPTURE', default=None)
+        if disgust_path is None:
+            disgust_path = string_utils.get_disgust_filename(bl_scene=context.scene.name, view_layer=context.view_layer.name)
         if disgust_path:
             return os.path.exists(disgust_path)
         return False
 
     def execute(self, context):
-        disgust_path = envconfig().getenv('RILEY_CAPTURE')
-        if os.path.exists(disgust_path):
+        disgust_path = envconfig().getenv('RILEY_CAPTURE', default=None)
+        if disgust_path is None:
+            disgust_path = string_utils.get_disgust_filename(bl_scene=context.scene.name, view_layer=context.view_layer.name)
+        if disgust_path and os.path.exists(disgust_path):
             filepath_utils.view_file(disgust_path)
         else:
             self.report({"ERROR"}, "Disgust trace does not exists")

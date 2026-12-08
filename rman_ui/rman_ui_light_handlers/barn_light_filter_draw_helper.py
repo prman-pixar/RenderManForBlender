@@ -3,10 +3,14 @@ from ...rfb_utils import transform_utils
 from mathutils import Vector, Matrix
 import math
 import copy
-import os
 
 CORNERS = [Vector((-0.5, 0.5, 0.0)), Vector((0.5, 0.5, 0.0)),
            Vector((0.5, -0.5, 0.0)), Vector((-0.5, -0.5, 0.0))]
+
+# Blender-to-RenderMan local frame correction, matching filter_to_world's own
+# use of the same rotation (see draw_barn_light_filter / __MTX_Y_180__ in
+# rman_ui_light_handlers/__init__.py, applied throughout for light shapes).
+_MTX_Y_180 = Matrix.Rotation(math.radians(180.0), 4, 'Y')
 
 
 def bilinear(vec, p00, p10, p01, p11):
@@ -96,7 +100,7 @@ class BarnLightFilterDrawHelper(object):
         self.invert = 0
         self.depth = 10.0
 
-    def update_input_params(self, obj, radius):   
+    def update_input_params(self, obj, radius, filter_to_world):
 
         self.parents = get_parented_lights(obj)
         self.num_lights = len(self.parents)
@@ -125,9 +129,9 @@ class BarnLightFilterDrawHelper(object):
         self.rightEdge = getattr(rm, "rightEdge", 0.0)
         self.bottomEdge = getattr(rm, "bottomEdge", 0.0)
         self.topEdge = getattr(rm, "topEdge", 0.0)
-        self.invert = getattr(rm, "invert", 0)    
+        self.invert = getattr(rm, "invert", 0)
 
-        self.set_connected_lights_data(obj)    
+        self.set_connected_lights_data(obj, filter_to_world)
 
     @property
     def shape(self):
@@ -301,7 +305,7 @@ class BarnLightFilterDrawHelper(object):
 
         return vtxs        
 
-    def set_connected_lights_data(self, this_obj):
+    def set_connected_lights_data(self, this_obj, filter_to_world):
         """Get data from connected lights to be able to draw the frustum.
 
         - For each connected light
@@ -311,33 +315,43 @@ class BarnLightFilterDrawHelper(object):
 
         Args:
         - this_obj (bpy.type.Light): The light filter object
+        - filter_to_world (Matrix): the same filter local-to-world matrix used to
+          place the drawn shape (ob.matrix_world @ __MTX_Y_180__), so the light
+          data ends up in the same space the near shape is drawn in.
         """
 
         self.light_corners = []
         self.light_positions = []
         self.light_names = []
 
-        # z-up to y-up
-        m = Matrix.Identity(4)
-        m[1][1] = 0.0
-        m[1][2] = -1.0
-        m[2][1] = 1.0
-        m[2][2] = 0.0 
-
-        world_to_filter_matrix = this_obj.matrix_world @ m
+        world_to_filter_matrix = filter_to_world.inverted_safe()
         for light_obj in self.parents:
             corners = []
             # print('      |__ %s' % light_obj.name)
 
-            # get the light ws matrix
-            lgt_to_world_matrix = light_obj.matrix_world
-            # print('      |__ matrix = %s' % lgt_to_world_matrix)
-            lgt_to_fltr_matrix = lgt_to_world_matrix.inverted_safe() @ world_to_filter_matrix @ m         
- 
-            # get the light position in filter space
-            trans, rotation, scale = lgt_to_world_matrix.decompose()
-            lgt_pos = trans
-            lgt_pos = world_to_filter_matrix @ lgt_pos
+            if light_obj.data.renderman.get_light_node_name() == 'PxrDistantLight':
+                # PxrDistantLight is an infinite/parallel-ray light: its actual
+                # world position and rotation have no physical bearing on the
+                # barn projection. Use a fixed virtual light on the filter's
+                # own axis instead, so the projection is invariant to the
+                # distant light's transform (matches RfM/Maya).
+                lgt_to_fltr_matrix = Matrix.Translation(Vector((0.0, 0.0, -self.apex)))
+                lgt_pos = Vector((0.0, 0.0, -self.apex))
+            else:
+                # get the light ws matrix. Apply the same Y-180 local frame
+                # correction as filter_to_world so the light's CORNERS (its
+                # own local rect, in RenderMan's convention) land in the same
+                # convention as the filter's near shape. Translation is
+                # unaffected by this (pure rotation), so lgt_pos below doesn't
+                # need it -- only the corners (physical mode) do.
+                lgt_to_world_matrix = light_obj.matrix_world
+                lgt_to_world_rot_matrix = lgt_to_world_matrix @ _MTX_Y_180
+                # print('      |__ matrix = %s' % lgt_to_world_matrix)
+                lgt_to_fltr_matrix = world_to_filter_matrix @ lgt_to_world_rot_matrix
+
+                # get the light position in filter space
+                lgt_pos = lgt_to_world_matrix.translation
+                lgt_pos = world_to_filter_matrix @ lgt_pos
 
             # print('      |__ Clgt: %s' % lgt_pos)
 
@@ -382,12 +396,12 @@ class BarnLightFilterDrawHelper(object):
                     p_lgt = Vector(p_fltr) #om.MPoint(p_fltr)
                     if self.directional:
                         # project orthogonaly to the filter
-                        p_lgt.z += -1.0
+                        p_lgt.z += 1.0
                     else:
                         # project from the center of the filter offset in Z.
                         p_lgt.x = 0.0
                         p_lgt.y = 0.0
-                        p_lgt.z += -self.apex
+                        p_lgt.z += self.apex
                 else:
                     # use light direction
                     if self.directional:
@@ -509,11 +523,6 @@ class BarnLightFilterDrawHelper(object):
         # near soft shape
         _gl_lines(indices, start_idx + grp_n_vtx, grp_n_vtx, grp_n_idxs,
                   loop=True)
-        
-        if not os.environ.get('RFB_DRAW_BARN_PROJECTION', None) and self.mode == 0:
-            # for now, don't draw the projection in physical mode 
-            # until we can fix the rotation issue (see GitHub #698)
-            return indices
 
         # compute offsets
         vtx_start = start_idx + grp_n_vtx * 2

@@ -10,14 +10,6 @@ from ..rfb_utils import shadergraph_utils
 import bpy
 import os
 
-def socket_node_input(nt, socket):
-    return next((l.from_node for l in nt.links if l.to_socket == socket), None)
-
-def socket_socket_input(nt, socket):
-    return next((l.from_socket for l in nt.links if l.to_socket == socket and socket.is_linked),
-                None)
-
-
 def linked_sockets(sockets):
     if sockets is None:
         return []
@@ -375,13 +367,14 @@ class NODE_OT_rman_node_remove(bpy.types.Operator):
         nt = context.nodetree
         node = context.node
         socket = context.socket
-        input_node = socket_node_input(nt, socket)
+        input_node = socket.links[0].from_node if socket.is_linked else None
 
-        nt.nodes.remove(input_node)
-        rr = rman_render.RmanRender.get_rman_render()         
-        active_material = find_material_from_nodetree(nt)
-        if active_material:
-            rr.rman_scene_sync.update_material(active_material) 
+        if input_node:
+            nt.nodes.remove(input_node)
+            rr = rman_render.RmanRender.get_rman_render()         
+            active_material = find_material_from_nodetree(nt)
+            if active_material:
+                rr.rman_scene_sync.update_material(active_material) 
 
         return {'FINISHED'}
 
@@ -396,12 +389,13 @@ class NODE_OT_rman_node_disconnect(bpy.types.Operator):
         node = context.node
         socket = context.socket
 
-        link = next((l for l in nt.links if l.to_socket == socket), None)
-        nt.links.remove(link)
-        rr = rman_render.RmanRender.get_rman_render()             
-        active_material = find_material_from_nodetree(nt)
-        if active_material:
-            rr.rman_scene_sync.update_material(active_material)         
+        link = socket.links[0] if socket.is_linked else None #next((l for l in nt.links if l.to_socket == socket), None)
+        if link:
+            nt.links.remove(link)
+            rr = rman_render.RmanRender.get_rman_render()             
+            active_material = find_material_from_nodetree(nt)
+            if active_material:
+                rr.rman_scene_sync.update_material(active_material)         
 
         return {'FINISHED'}
 
@@ -428,7 +422,7 @@ class NODE_OT_rman_node_create(bpy.types.Operator):
         space_data = getattr(context, 'space_data', None)         
         input_node = None
         if nt and socket:
-            input_node = socket_node_input(nt, socket)
+            input_node = socket.links[0].from_node if socket.is_linked else None
 
         if not nt and space_data and space_data.type == 'NODE_EDITOR':
             # checek the space we are in for the nodetree
@@ -489,7 +483,7 @@ class NODE_OT_rman_node_connect_existing(bpy.types.Operator):
         nt = getattr(context, 'nodetree', None)
         node = getattr(context, 'node', None)
         socket = getattr(context, 'socket', None)            
-        input_node = socket_node_input(nt, socket)
+        input_node =  socket.links[0].from_node if socket.is_linked else None
         newnode = None
 
         for n in nt.nodes:

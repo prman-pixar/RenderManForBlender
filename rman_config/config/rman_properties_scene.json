@@ -28,7 +28,7 @@
             "name": "renderVariant",
             "label": "Renderer",
             "type": "string",
-            "default": "ris",
+            "default": "xpu",
             "widget": "popup",
             "options": "RIS:ris|XPU:xpu",
             "bl_prop_options": "",
@@ -60,46 +60,20 @@
             "help": "Controls where preview renders will go to."
         },          
         {
-            "panel": "",
-            "page": "Display",
-            "name": "blender_optix_denoiser",
-            "label": "Use Optix Denoiser",
-            "type": "int",
-            "default": 0,
-            "widget": "checkbox",
-            "bl_prop_options": "",
-            "help": "Denoise Blender render displays with OptiX denoiser",
-            "update_function_name": "update_blender_optix_denoiser",
-            "update_function": "def update_blender_optix_denoiser(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
-            "conditionalVisOps": {
-                "conditionalVis1Path": "render_into",
-                "conditionalVis2Op": "notEqualTo",
-                "conditionalVis1Value": "blender",
-                "conditionalVisOp": "and",
-                "conditionalVis1Op": "equalTo",
-                "conditionalVisLeft": "conditionalVis1",
-                "conditionalVisRight": "conditionalVis2",
-                "conditionalVis2Path": "current_platform",
-                "conditionalVis2Value": "macOS"     
-            }             
-        },         
-        {
             "panel": "RENDER_PT_renderman_render",
             "page": "Display",
             "name": "blender_denoiser",
             "label": "Denoiser",
             "type": "int",
             "default": 0,
-            "help": "Select which denoiser to use to denoise Blender render displays. Optix requires an Nvidia GPU.",
-            "widget": "mapper",
-            "bl_prop_options": "",
-            "options": "None:0|RenderMan Denoiser:1|Optix:2",
+            "help": "Enable RenderMan denoiser in Blender render displays.",
+            "widget": "checkbox",
             "conditionalVisOps": {
                 "conditionalVisOp": "equalTo",
                 "conditionalVisPath": "render_into",
                 "conditionalVisValue": "blender"
             }    
-        },
+        },               
         {
             "panel": "RENDER_PT_renderman_render",
             "page": "Display",
@@ -130,7 +104,7 @@
             "bl_prop_options": "",
             "default": 0.0,
             "min": 0.0,
-            "max": 2.0,
+            "max": 100.0,
             "help": "Controls the asymmetry value, 0 is best quality, higher values encourage the denoiser to avoid overblurring, leading to weaker denoising.",
             "conditionalVisOps": {
                 "conditionalVis1Path": "render_into",
@@ -157,80 +131,6 @@
         },      
         {
             "panel": "",
-            "page": "Display",
-            "name": "blender_ipr_optix_denoiser",
-            "label": "Use Optix Denoiser",
-            "type": "int",
-            "default": 0,
-            "widget": "checkbox",
-            "help": "Denoise viewport renders with OptiX denoiser",
-            "update_function_name": "update_blender_ipr_optix_denoiser",
-            "update_function": "def update_blender_ipr_optix_denoiser(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
-            "conditionalVisOps": {
-                "conditionalVis1Path": "render_ipr_into",
-                "conditionalVis2Op": "notEqualTo",
-                "conditionalVis1Value": "blender",
-                "conditionalVisOp": "and",
-                "conditionalVis1Op": "equalTo",
-                "conditionalVisLeft": "conditionalVis1",
-                "conditionalVisRight": "conditionalVis2",
-                "conditionalVis2Path": "current_platform",
-                "conditionalVis2Value": "macOS"     
-            }             
-        },  
-        {
-            "panel": "",
-            "page": "Display",
-            "name": "blender_ipr_denoiser",
-            "label": "IPR Denoiser",
-            "type": "int",
-            "default": 0,
-            "help": "Select which denoiser to use to denoise IPR renders. Optix requires an Nvidia GPU. The RenderMan Denoiser option is not supported in XPU. Note, the Optix denoiser is built-in into 'it', so selecting Optix here will not do anything when rendering to 'it'.",
-            "update_function_name": "update_blender_ipr_denoiser",
-            "update_function": "def update_blender_ipr_denoiser(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",            
-            "widget": "mapper",
-            "bl_prop_options": "",
-            "options": "None:0|RenderMan Denoiser:1|Optix:2"         
-        },   
-        {
-            "panel": "",
-            "page": "Display",
-            "name": "blender_ipr_aidenoiser_cheapFirstPass",
-            "label": "Cheap First Pass",
-            "type": "int",
-            "default": 0,
-            "widget": "checkbox",
-            "bl_prop_options": "",
-            "help": "If checked, the first denoise pass will use a cheaper (slightly faster but lower quality) heuristic. This can be useful if rendering something that is converging very quickly and you want to prioritize getting a denoised result faster.",
-            "update_function_name": "update_blender_ipr_aidenoiser_cheapFirstPass",
-            "update_function": "def update_blender_ipr_aidenoiser_cheapFirstPass(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)"
-        },     
-        {
-            "panel": "",
-            "page": "Display",
-            "name": "blender_ipr_aidenoiser_minSamples",
-            "label": "Min Samples",
-            "type": "int",
-            "default": 4,
-            "bl_prop_options": "",
-            "help": "The minimum number of average samples per bucket before interactive denoising runs for the first time. Changing this preference requires a render restart to be respected",
-            "update_function_name": "update_blender_ipr_aidenoiser_minSamples",
-            "update_function": "def update_blender_ipr_aidenoiser_minSamples(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)"
-        },  
-        {
-            "panel": "",
-            "page": "Display",
-            "name": "blender_ipr_aidenoiser_interval",
-            "label": "Interval",
-            "type": "int",
-            "default": 4,
-            "bl_prop_options": "",
-            "help": "The time interval between denoising runs (in seconds).",
-            "update_function_name": "update_blender_ipr_aidenoiser_interval",
-            "update_function": "def update_blender_ipr_aidenoiser_interval(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)"
-        },                                                 
-        {
-            "panel": "",
             "page": "",
             "name": "render_rman_stylized",
             "label": "Stylized Render",
@@ -249,7 +149,10 @@
             "label": "Default Light",
             "type": "int",
             "default": 1,
+            "ipr_editable": true,
             "widget": "checkbox",
+            "update_function_name": "update_render_default_light",
+            "update_function": "def update_render_default_light(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_default_light(context)",
             "help": "Render with a default head light, if there are no lights in the scene."
         },                                                  
         {
@@ -440,7 +343,91 @@
                 "conditionalVisValue": "0"
             },            
             "help": "Invert the behavior of light linking (only applies if UI framework is set to Native). Only objects linked to the light in the light linking editor will be illuminated. Changing this requires an IPR restart"            
-        },            
+        },              
+        {
+            "panel": "RENDER_PT_renderman_render",
+            "page": "IPR",
+            "name": "blender_ipr_denoiser",
+            "label": "IPR Denoiser",
+            "type": "int",
+            "default": 0,
+            "bl_prop_options": "",
+            "help": "Enable RenderMan Denoising for IPR.",
+            "update_function_name": "update_blender_ipr_denoiser",
+            "update_function": "def update_blender_ipr_denoiser(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
+            "widget": "checkbox"
+        },   
+        {
+            "panel": "RENDER_PT_renderman_render",
+            "page": "IPR",
+            "name": "blender_ipr_aidenoiser_interval",
+            "label": "Interval",
+            "type": "int",
+            "default": 4,
+            "bl_prop_options": "",
+            "help": "The time interval between denoising runs (in seconds).",
+            "update_function_name": "update_blender_ipr_aidenoiser_interval",
+            "update_function": "def update_blender_ipr_aidenoiser_interval(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
+            "conditionalVisOps": {
+                "conditionalVisOp": "equalTo",
+                "conditionalVisPath": "blender_ipr_denoiser",
+                "conditionalVisValue": "1"
+            }            
+        },        
+        {
+            "panel": "RENDER_PT_renderman_render",
+            "page": "IPR",
+            "name": "blender_ipr_aidenoiser_device",
+            "label": "Device",
+            "type": "string",
+            "default": "CPU",
+            "widget": "mapper",
+            "bl_prop_options": "",
+            "options": "CPU:CPU|GPU:GPU",
+            "help": "Which device to use for denoising. GPU requires an Nvidia card.",            
+            "update_function_name": "update_blender_ipr_aidenoiser_device",
+            "update_function": "def update_blender_ipr_aidenoiser_device(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
+            "conditionalVisOps": {
+                "conditionalVisOp": "equalTo",
+                "conditionalVisPath": "blender_ipr_denoiser",
+                "conditionalVisValue": "1"
+            }              
+        },        
+        {
+            "panel": "RENDER_PT_renderman_render",
+            "page": "IPR",
+            "name": "blender_ipr_aidenoiser_cheapFirstPass",
+            "label": "Cheap First Pass",
+            "type": "int",
+            "default": 0,
+            "widget": "checkbox",
+            "bl_prop_options": "",
+            "help": "If checked, the first denoise pass will use a cheaper (slightly faster but lower quality) heuristic. This can be useful if rendering something that is converging very quickly and you want to prioritize getting a denoised result faster.",
+            "update_function_name": "update_blender_ipr_aidenoiser_cheapFirstPass",
+            "update_function": "def update_blender_ipr_aidenoiser_cheapFirstPass(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
+            "conditionalVisOps": {
+                "conditionalVisOp": "equalTo",
+                "conditionalVisPath": "blender_ipr_denoiser",
+                "conditionalVisValue": "1"
+            }              
+        },     
+        {
+            "panel": "RENDER_PT_renderman_render",
+            "page": "IPR",
+            "name": "blender_ipr_aidenoiser_minSamples",
+            "label": "Min Samples",
+            "type": "int",
+            "default": 4,
+            "bl_prop_options": "",
+            "help": "The minimum number of average samples per bucket before interactive denoising runs for the first time. Changing this preference requires a render restart to be respected",
+            "update_function_name": "update_blender_ipr_aidenoiser_minSamples",
+            "update_function": "def update_blender_ipr_aidenoiser_minSamples(self, context):\n    from ..rman_render import RmanRender\n    rr = RmanRender.get_rman_render()\n    rr.rman_scene_sync.update_displays(context)",
+            "conditionalVisOps": {
+                "conditionalVisOp": "equalTo",
+                "conditionalVisPath": "blender_ipr_denoiser",
+                "conditionalVisValue": "1"
+            }            
+        },                   
         {
             "panel": "RENDER_PT_renderman_baking",
             "page": "",
@@ -1803,7 +1790,7 @@
                 "conditionalVis2Path": "spool_style",
                 "conditionalVis2Value": "rib"     
             }                    
-        },
+        },      
         {
             "panel": "RENDER_PT_renderman_spooling_export_options",
             "page": "Denoising",
@@ -1813,7 +1800,7 @@
             "bl_prop_options": "",
             "default": 0.0,
             "min": 0.0,
-            "max": 2.0,
+            "max": 100.0,
             "help": "Controls the asymmetry value, 0 is best quality, higher values encourage the denoiser to avoid overblurring, leading to weaker denoising.",
             "conditionalVisOps": {
                 "conditionalVis1Path": "use_bl_compositor",

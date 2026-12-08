@@ -1,3 +1,31 @@
+v28.0
+
+New Features
+* RfB now supports Blender 5.2. The minimum supported version has now been bumped to 4.5.
+* There are now USD import and USD export menu items under the RenderMan submenu under the Add menu. 
+These attempt to import and export RenderMan materials and lights from and to USD. 
+Note, not everything is supported.
+* There are now view layer overrides for min samples, max samples, pixel variance, and materials.
+* There are now command-line overrides for specific settings when using Blender batch renders.
+* The preferences will now show if PySide is installed or not. If it's not installed, the user can click a button to install PySide in their user's directory. 
+PySide is needed to be able to run the Qt versions of our apps, like the preset browser etc.
+* The Light Mixer has been given a visual overhaul.
+
+Changes:
+* RfB now defaults to AgX OCIO config profile.
+* Lights in other viewports will now continue to draw their textures, even if one viewport has viewport rendering/IPR turned on. 
+* OptiX denoiser option has been removed.
+
+Bug Fixes:
+* A bug that caused the colorspace menu to not show up on shading nodes (ex: PxrTexture) that read textures has been addressed.
+* A bug that caused RenderMan lights to sometimes draw with garbled geometry in the viewport has been fixed.
+* Fixed a bug that could cause a crash while editing a hair curves object during IPR
+* A bug that caused light linking to not work properly when multiple lights were in the scene, but only a select few lights had a light linking collection, has been addressed.
+* A bug that caused the PxrBarLightFilter's projection frustrum to draw incorrectly when its parented light was moving has been fixed
+* Fix a bug where the use_tex option for the package scene operator did not work properly.
+* A bug that caused multiple geometry node particle systems to not all render has been fixed.
+* Addressed a bug that caused using the scalpST uv set with hair curves objects to not work properly.
+
 v27.3 July 15, 2026
 
 Changes:
