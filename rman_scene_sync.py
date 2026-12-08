@@ -855,21 +855,25 @@ class RmanSceneSync(object):
                         if self.num_instances_changed:
                             rman_sg_node = self.rman_scene.get_rman_prototype(object_utils.prototype_key(instance))
                             if rman_sg_node and len(rman_sg_node.instances) > 0:
-                                self.add_to_need_cleaning(instance, rman_sg_node)                  
+                                self.add_to_need_cleaning(instance, rman_sg_node)    
+                        # make sure we don't delete this object    
+                        deleted_obj_keys.discard(object_utils.prototype_key(instance))                                       
                         continue        
 
                 ob_eval = instance.object.evaluated_get(self.rman_scene.depsgraph)  
-                proto_key = object_utils.prototype_key(instance)      
+                if ob_eval.type == 'MESH' and instance.is_instance == False and len(ob_eval.data.polygons) < 1:
+                    # Check if this is a container object that does not generate polygons. If it is skip. 
+                    continue
+
+                proto_key = object_utils.prototype_key(instance)   
+                deleted_obj_keys.discard(proto_key)    
                 is_empty_instancer = False
                 is_new_object = False
                 if is_instance and instance_parent is None:
                     ob_key = instance.instance_object.original      
                     psys = instance.particle_system
                     instance_parent = instance.parent 
-                    is_empty_instancer = object_utils.is_empty_instancer(instance_parent)                    
-                    
-                if proto_key in deleted_obj_keys:
-                    deleted_obj_keys.discard(proto_key)                         
+                    is_empty_instancer = object_utils.is_empty_instancer(instance_parent)                                            
                 
                 if rman_sg_node is None:
                     rman_sg_node = self.rman_scene.get_rman_prototype(proto_key)

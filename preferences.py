@@ -896,7 +896,7 @@ class RendermanPreferences(AddonPreferences):
         col.prop(self, 'rman_show_no_connect_params')
 
         # XPU Prefs
-        if rman_constants.RFB_PLATFORM != "macOS" and rman_env.has_xpu_license:
+        if rman_constants.RFB_PLATFORM != "macOS":
             row = layout.row()
             row.label(text='XPU', icon_value=rman_r_icon.icon_id)
             row = layout.row()

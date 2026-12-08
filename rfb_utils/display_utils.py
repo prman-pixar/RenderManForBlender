@@ -12,7 +12,7 @@ import sys
 
 BLENDER_TO_RMAN_DSPY = { 'TIFF': 'tiff', 'TARGA': 'targa', 'TARGA_RAW': 'targa', 'OPEN_EXR': 'openexr', 'OPEN_EXR_MULTILAYER': 'openexr',    'PNG': 'png'}
 RMAN_TO_BLENDER = { 'tiff': 'TIFF', 'targa': 'TARGA', 'openexr':'OPEN_EXR_MULTILAYER', 'png':'PNG'}
-
+DSPY_NO_OVERRIDE = ["deepexr", "cryptomatte"]
 RFB_DENOISER_AI = 1
 
 class OutputChannel:
@@ -488,29 +488,34 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
             continue
         if len(aov.dspy_channels) < 1:
             continue
+        if not aov.enabled:
+            continue
 
         dspy_params = {}            
         dspy_params['displayChannels'] = []
 
         for chan_ptr in aov.dspy_channels:
             chan = rm_rl.dspy_channels[chan_ptr.dspy_chan_idx]
+            if not chan.enabled:
+                continue
             _add_chan_to_dpsychan_list(rm, rm_rl, dspys_dict, chan)
             dspy_params['displayChannels'].append(chan.channel_name)
 
         param_list = None
         aov_denoise = aov.denoise
         aov_denoise_mode = aov.denoise_mode
+        original_driver = aov.displaydriver
         if rman_scene.rman_bake:
             if rm.rman_bake_illum_mode == '3D':
                 display_driver = 'pointcloud'
             else:
-                display_driver = aov.displaydriver
+                display_driver = original_driver
 
                 param_list = rman_scene.rman.Types.ParamList()
                 dspy_driver_settings = getattr(aov, '%s_settings' % display_driver)
                 property_utils.set_node_rixparams(dspy_driver_settings, None, param_list, None)                
         elif rman_scene.external_render:
-            display_driver = aov.displaydriver
+            display_driver = original_driver
 
             param_list = rman_scene.rman.Types.ParamList()
             dspy_driver_settings = getattr(aov, '%s_settings' % display_driver)
@@ -519,6 +524,10 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
             if rman_scene.is_viewport_render:
                 if aov.name != 'beauty':
                     display_driver = 'null'
+            elif original_driver in DSPY_NO_OVERRIDE:
+                # these are special dspy drivers that should not
+                # overriden to use the blender dspy
+                display_driver = original_driver
 
         if rman_scene.rman_bake:
             filePath = rm.path_bake_illum_ptc
@@ -564,7 +573,7 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
             if len(aov.dspy_channels) == 1:
                 dspys_dict['displays'][aov.name] = {
                     'driverNode': display_driver,
-                    'originalDriver': aov.displaydriver,
+                    'originalDriver': original_driver,
                     'filePath': filePath,
                     'denoise': aov_denoise,
                     'denoise_mode': aov_denoise_mode,
@@ -579,7 +588,7 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
                     new_dspy_params['displayChannels'] = ['Ci', 'a']                    
                     dspys_dict['displays'][aov.name] = {
                         'driverNode': display_driver,
-                        'originalDriver': aov.displaydriver,
+                        'originalDriver': original_driver,
                         'filePath': filePath,
                         'denoise': aov_denoise,
                         'denoise_mode': aov_denoise_mode,
@@ -605,7 +614,7 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
 
                     dspys_dict['displays'][dspy_name] = {
                         'driverNode': display_driver,
-                        'originalDriver': aov.displaydriver,
+                        'originalDriver': original_driver,
                         'filePath': new_file_path,
                         'denoise': aov_denoise,
                         'denoise_mode': aov_denoise_mode,
@@ -617,7 +626,7 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
         else:
             dspys_dict['displays'][aov.name] = {
                 'driverNode': display_driver,
-                'originalDriver': aov.displaydriver,
+                'originalDriver': original_driver,
                 'filePath': filePath,
                 'denoise': aov_denoise,
                 'denoise_mode': aov_denoise_mode,

@@ -25,7 +25,22 @@ class PRMAN_OT_Renderman_open_scene_RIB(bpy.types.Operator):
             rm.external_animation = False
             rm.queuing_system = 'none'
             rm.rib_format = 'ASCII'
+            camera_object = None
+            if scene.camera is None:
+                # create a temporary camera
+                camera_data = bpy.data.cameras.new(name="rib_camera")
+                camera_object = bpy.data.objects.new("rib_camera", camera_data)
+                bpy.context.collection.objects.link(camera_object)
+                scene.camera = camera_object
+
             bpy.ops.render.render(layer=context.view_layer.name)
+
+            if camera_object:
+                # remove temporary camera
+                camera_data = camera_object.data
+                bpy.data.objects.remove(camera_object, do_unlink=True)
+                if camera_data and camera_data.users == 0:
+                    bpy.data.cameras.remove(camera_data)
             rm.enable_external_rendering = False
             rm.external_animation = anim_prev_val
             rm.queuing_system = spool_prev_val

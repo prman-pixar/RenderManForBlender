@@ -95,9 +95,6 @@ class RendermanSceneSettings(RmanBasePropertyGroup, bpy.types.PropertyGroup):
     def get_is_ncr_license(self):
         return envconfig().is_ncr_license
 
-    def get_has_xpu_license(self):
-        return envconfig().has_xpu_license
-
     def get_has_stylized_license(self):
         return envconfig().has_stylized_license
     
@@ -143,7 +140,6 @@ class RendermanSceneSettings(RmanBasePropertyGroup, bpy.types.PropertyGroup):
 
     current_platform: StringProperty(get=get_platform)
     is_ncr_license: BoolProperty(get=get_is_ncr_license)
-    has_xpu_license: BoolProperty(get=get_has_xpu_license)
     has_stylized_license: BoolProperty(get=get_has_stylized_license)
     has_render_license: BoolProperty(get=get_has_render_license)
     has_license: BoolProperty(get=get_has_license)

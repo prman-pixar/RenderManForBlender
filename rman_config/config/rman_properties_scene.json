@@ -36,15 +36,9 @@
             "update_function_name": "update_render_variant",
             "update_function": "def update_render_variant(self, context):\n    from ..rfb_utils import render_utils\n    render_utils.restart_viewport(context)",
             "conditionalLockOps": {
-                "conditionalVis1Path": "has_xpu_license",
-                "conditionalVis2Op": "notEqualTo",
-                "conditionalVis1Value": "1",
-                "conditionalVisOp": "and",
-                "conditionalVis1Op": "equalTo",
-                "conditionalVisLeft": "conditionalVis1",
-                "conditionalVisRight": "conditionalVis2",
-                "conditionalVis2Path": "current_platform",
-                "conditionalVis2Value": "macOS"     
+                "conditionalVisOp": "notEqualTo",
+                "conditionalVisPath": "current_platform",
+                "conditionalVisValue": "macOS"
             }              
         },                    
         {
@@ -186,12 +180,13 @@
             "page": "",
             "name": "rfb_disgust",
             "label": "Debug Logging",
-            "type": "int",
-            "default": 0,
-            "widget": "checkbox",
+            "type": "string",
+            "default": "off",
+            "widget": "mapper",
+            "options": "off:off|pybin:pybin|python:python",
             "bl_prop_options": "",
-            "help": "If on, a debug python file will be generated when rendering, in the same directory as the current blend file. Only one file will be generated, so subsequent renders will overwrite the previous session's file. Note, this can generate large files, so only have this on if you believe there's a bug."
-        },                    
+            "help": "Generate a debug trace of every Riley call while rendering, in the same directory as the current blend file. Only one trace is kept, so subsequent renders overwrite the previous session's. 'pybin' keeps bulk primvar data in a binary sidecar beside the script (two files, both needed, and both are packaged together) which makes the trace far smaller and much faster to replay; 'python' writes a single self-contained script with every value spelled out as text, which is larger and slower but needs no companion file. Only turn this on if you believe there's a bug."
+        },
         {
             "panel": "RENDER_PT_renderman_sampling",
             "page": "IPR Sampling",

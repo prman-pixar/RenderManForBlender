@@ -52,14 +52,20 @@ class RmanSpool(object):
         else:
             envkeys.append('prman-%s' % rman_vers)
 
-        if bl_scene and bl_scene.renderman.rfb_disgust:
+        disgust_format = string_utils.get_disgust_format(bl_scene)
+        if disgust_format != 'off':
             # set disgust trace
             disgust_trace = string_utils.get_disgust_filename(bl_scene=bl_scene.name, view_layer=self.depsgraph.view_layer_eval.name)
             if self.is_localqueue:
-                # LocalQueue doesn't support the setenv key
-                envkeys.append('riley_capture=%s' % disgust_trace)
+                # LocalQueue doesn't support the setenv key: it matches a key pattern and maps it to
+                # environment variables via envkeys/LocalQueue.*.envkeys, so the format has to be
+                # part of the key name rather than a value.
+                if disgust_format == 'pybin':
+                    envkeys.append('riley_capture_pybin=%s' % disgust_trace)
+                else:
+                    envkeys.append('riley_capture=%s' % disgust_trace)
             elif self.is_tractor:
-                envkeys.append('setenv RILEY_CAPTURE_FORMAT=python')
+                envkeys.append('setenv RILEY_CAPTURE_FORMAT=%s' % disgust_format)
                 envkeys.append('setenv RILEY_CAPTURE=%%D(%s)' % disgust_trace)
         
         user_envkeys = self.tractor_cfg.get('envkeys', get_pref('rman_tractor_envkeys'))

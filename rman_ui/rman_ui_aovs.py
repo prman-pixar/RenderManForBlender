@@ -230,6 +230,13 @@ class PRMAN_OT_Renderman_layer_add_channel(Operator):
                         description="Select the channel you want to add",
                         default='')    
 
+    @classmethod
+    def description(cls, context, properties):
+        settings = rman_config.__RMAN_DISPLAY_CHANNELS__.get(properties.channel_selector, None)
+        if settings and settings["description"] != "":
+            return settings["description"]
+        return "Add channel %s" % properties.channel_selector
+    
     def execute(self, context):
         rm_rl = scene_utils.get_renderman_layer(context)
 
@@ -292,7 +299,16 @@ class PRMAN_UL_Renderman_aov_list(UIList):
                   active_propname, index):
 
         if self.layout_type in {'DEFAULT', 'COMPACT'}:
-            layout.label(text=item.name)
+            col = layout.column()
+            col.label(text=item.name)
+            if index != 0:
+                col.enabled = item.enabled
+                col = layout.column()
+                col.prop(item, "enabled", text="")
+            else:
+                col = layout.column()
+                col.prop(item, "enabled", text="")
+                col.enabled = False
 
         elif self.layout_type in {'GRID'}:
             layout.alignment = 'CENTER'
@@ -307,8 +323,20 @@ class PRMAN_UL_Renderman_channel_list(UIList):
         if self.layout_type in {'DEFAULT', 'COMPACT'}:
             rm_rl = scene_utils.get_renderman_layer(context)
             if item.dspy_chan_idx > -1:
+                aov = rm_rl.custom_aovs[rm_rl.custom_aov_index]
+                aov_enabled = aov.enabled
                 chan = rm_rl.dspy_channels[item.dspy_chan_idx]
-                layout.label(text=chan.name)
+                col = layout.column()
+                col.label(text=chan.name)
+                if rm_rl.custom_aov_index == 0 and item.dspy_chan_idx in [0, 1]:
+                    col = layout.column()
+                    col.prop(chan, "enabled", text="")
+                    col.enabled = False 
+                    return
+                col.enabled = chan.enabled and aov_enabled
+                col = layout.column()
+                col.prop(chan, "enabled", text="")
+                col.enabled = aov_enabled                
 
         elif self.layout_type in {'GRID'}:
             layout.alignment = 'CENTER'
@@ -333,11 +361,16 @@ class RENDER_PT_layer_custom_aovs(CollectionPanel, Panel):
         col.label(text='Display Options (%s)' % item.name)
         row = col.row()
         rm_rl = scene_utils.get_renderman_layer(context)
+        aov_enabled = True
+        if rm_rl:
+            aov = rm_rl.custom_aovs[rm_rl.custom_aov_index]
+            aov_enabled = aov.enabled         
         if rm_rl and rm_rl.custom_aov_index == 0:
             # don't allow renaming beauty display
             row.enabled = False
         row.prop(item, "name")
-        
+
+        col.enabled = aov_enabled
         row = col.row()
         row.prop(item, "displaydriver")
         displaydriver_settings = getattr(item, "%s_settings" % item.displaydriver)
@@ -398,16 +431,18 @@ class RENDER_PT_layer_custom_aovs(CollectionPanel, Panel):
         channel_ptr = item.dspy_channels[item.dspy_channels_index]
         if channel_ptr.dspy_chan_idx < 0:
             return 
-        channel = rm_rl.dspy_channels[channel_ptr.dspy_chan_idx]
-
+        channel = rm_rl.dspy_channels[channel_ptr.dspy_chan_idx]       
         col = layout.column()
         if not channel.is_custom:
             col.enabled = False
+        else:
+            col.enabled = channel.enabled and aov_enabled
         col.prop(channel, "name")      
         col.prop(channel, 'channel_type')
         col.prop(channel, "channel_source")      
 
         col = layout.column()
+        col.enabled = channel.enabled and aov_enabled
         icon = get_open_close_icon(channel.show_advanced)
 
         row = col.row()
@@ -419,6 +454,7 @@ class RENDER_PT_layer_custom_aovs(CollectionPanel, Panel):
             col.prop(channel, "exposure_gamma")
 
             col = layout.column()
+            col.enabled = channel.enabled and aov_enabled
             col.label(text="Remap Settings")
             row = col.row(align=True)
             row.prop(channel, "remap_a")

@@ -77,10 +77,10 @@ class RENDER_PT_renderman_render(PRManButtonsPanel, Panel):
             
         row = layout.row(align=True)
         row.prop(rm, 'renderVariant')
-        if rm.current_platform == ("macOS") or not rm.has_xpu_license:
+        if rm.current_platform == ("macOS"):
             row.enabled = False
 
-        if rm.renderVariant == 'xpu' and rm.current_platform != ("macOS") and rm.has_xpu_license:
+        if rm.renderVariant == 'xpu' and rm.current_platform != ("macOS"):
             prefs = prefs_utils.get_addon_prefs()
             col = layout.row()
             col.enabled = not is_rman_running

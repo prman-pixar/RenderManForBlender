@@ -20,6 +20,9 @@ class RendermanDspyChannel(RmanBasePropertyGroup, bpy.types.PropertyGroup):
         update_displays_func(None, context)
 
     name: StringProperty(name='Channel Name', update=update_name)
+    enabled: BoolProperty(name="Enabled", default=True, 
+                         description="Enable or disable this display channel for this display"
+                         )    
     channel_name: StringProperty(update=update_displays_func)
 
     channel_source: StringProperty(name="Channel Source",
@@ -70,6 +73,9 @@ class RendermanAOV(RmanBasePropertyGroup, bpy.types.PropertyGroup):
     name: StringProperty(name='Display Name')
     rman_config_name: StringProperty(name='rman_config_name',
                                     default='rman_properties_aov') 
+    enabled: BoolProperty(name="Enabled", default=True, 
+                         description="Enable or disable this display"
+                         )
 
 
     def displaydriver_items(self, context):
