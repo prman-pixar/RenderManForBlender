@@ -5,6 +5,8 @@ class RmanSgGreaseP(RmanSgNode):
     def __init__(self, rman_scene, sg_node, db_name):
         super().__init__(rman_scene, sg_node, db_name)
         self.matrix_world = None
+        self.layer_groups = []
+        self.layer_info = []
 
     @property
     def matrix_world(self):

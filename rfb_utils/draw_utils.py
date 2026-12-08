@@ -148,7 +148,7 @@ def draw_array_elem(layout, node, prop_name, bl_prop_info, nt, context, level, s
             socket_name = '%s[%d]' % (prop_name, coll_index)
             socket = node.inputs.get(socket_name, None)
             if socket and socket.is_linked:
-                input_node = shadergraph_utils.socket_node_input(nt, socket)
+                input_node = socket.links[0].from_node
                 do_single_view = single_node_view and prefs_utils.single_node_view()
                 if do_single_view:
 
@@ -358,7 +358,7 @@ def draw_prop(node, prop_name, layout, level=0, nt=None, context=None, sticky=Fa
     # links
     layout.context_pointer_set("socket", bl_prop_info.socket)
     if bl_prop_info.is_linked:
-        input_node = shadergraph_utils.socket_node_input(nt, bl_prop_info.socket)
+        input_node = bl_prop_info.from_node
         do_single_view = single_node_view and prefs_utils.single_node_view()
         if do_single_view:
             icon = get_open_close_icon(False)
@@ -627,7 +627,7 @@ def draw_nodes_properties_ui(layout, context, nt, input_name='bxdf_in',
         return
 
     socket = output_node.inputs[input_name]
-    node = shadergraph_utils.socket_node_input(nt, socket)
+    node = socket.links[0].from_node if socket.is_linked else None
 
     layout.context_pointer_set("nodetree", nt)
     layout.context_pointer_set("node", output_node)
@@ -785,7 +785,7 @@ def draw_node_properties_recursive(layout, context, nt, node, level=0, single_no
         node.draw_buttons(context, layout)
         for input in node.inputs:
             if input.is_linked:
-                input_node = shadergraph_utils.socket_node_input(nt, input)
+                input_node = input.links[0].from_node
                 do_single_view = single_node_view and prefs_utils.single_node_view()
                 if do_single_view:                
                     icon = get_open_close_icon(False)

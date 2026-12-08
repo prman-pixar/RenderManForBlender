@@ -6,7 +6,7 @@ from ..rfb_utils import object_utils
 from ..rfb_utils import prefs_utils
 from ..rfb_utils import shadergraph_utils
 from ..rfb_utils import scene_utils
-from copy import deepcopy
+from copy import copy
 import hashlib
 import os
 import bpy
@@ -191,7 +191,6 @@ class RmanTranslator(object):
             all_lights = self.rman_scene.all_lights
 
             exclude_subset = []
-            include_subset = []
             lightfilter_subset = []
             shadow_subset = []
             shadow_exclude = []
@@ -206,7 +205,7 @@ class RmanTranslator(object):
                                 if light.light_linking.receiver_collection.collection_objects[i].light_linking.link_state == 'EXCLUDE':
                                     exclude_subset.append(string_utils.sanitize_node_name(light.name) )
                                 else:
-                                    include_subset.append(string_utils.sanitize_node_name(light.name) )
+                                    exclude_subset.append("-%s" % string_utils.sanitize_node_name(light.name) )
                             else:
                                 if light.light_linking.receiver_collection.collection_objects[i].light_linking.link_state == 'INCLUDE':
                                     lightfilter_subset.append(string_utils.sanitize_node_name(light.name) )
@@ -237,11 +236,6 @@ class RmanTranslator(object):
                 attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_lighting_excludesubset, ','. join(exclude_subset) )
             else:
                 attrs.Remove(self.rman_scene.rman.Tokens.Rix.k_lighting_excludesubset)
-            if include_subset:
-                attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_lighting_subset, ','. join(include_subset) )            
-                attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_lighting_excludesubset, "null")
-            else:
-                attrs.Remove(self.rman_scene.rman.Tokens.Rix.k_lighting_subset)
             if lightfilter_subset:
                 attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_lightfilter_subset, ',' . join(lightfilter_subset))
             else:
@@ -257,8 +251,8 @@ class RmanTranslator(object):
             if self.rman_scene.bl_scene.renderman.invert_light_linking:
                 lighting_subset = []
                 lightfilter_subset = []
-                all_lights = deepcopy(self.rman_scene.all_lights)
-                all_lightfilters = deepcopy(self.rman_scene.all_lightfilters)
+                all_lights = copy(self.rman_scene.all_lights)
+                all_lightfilters = copy(self.rman_scene.all_lightfilters)
                 for ll in self.rman_scene.bl_scene.renderman.light_links:
                     light_ob = ll.light_ob                
                     light_props = shadergraph_utils.get_rman_light_properties_group(light_ob)
@@ -272,20 +266,20 @@ class RmanTranslator(object):
                         nm = string_utils.sanitize_node_name(light_ob.name)
                         if found:
                             lighting_subset.append(nm)
-                        all_lights.remove(nm)
+                        all_lights.discard(nm)
 
                     elif light_props.renderman_light_role == 'RMAN_LIGHTFILTER':      
                         nm = string_utils.sanitize_node_name(light_ob.name)                  
                         if found:                        
                             lightfilter_subset.append(nm)
-                        all_lightfilters.remove(nm)
+                        all_lightfilters.discard(nm)
 
                 if lighting_subset:
-                    lighting_subset = lighting_subset + all_lights # include all other lights that are not linked
+                    lighting_subset.extend(all_lights) # include all other lights that are not linked
                     attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_lighting_subset, ','. join(lighting_subset) )
 
                 if lightfilter_subset:
-                    lightfilter_subset = lightfilter_subset + all_lightfilters
+                    lightfilter_subset.extend(all_lightfilters)
                     attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_lightfilter_subset, ',' . join(lightfilter_subset))
 
         attrs.SetString(self.rman_scene.rman.Tokens.Rix.k_grouping_membership, obj_groups_str)
@@ -296,13 +290,16 @@ class RmanTranslator(object):
         rm = ob.renderman
 
         # set any properties marked riattr in the config file
+        emit_default_params = self.rman_scene.emit_default_params
         for prop_name, meta in rm.riattr_meta.items():
-            ri_name = meta['riattr']
-            always_write = meta.get('always_write', False) or self.rman_scene.emit_default_params or attrs.HasParam(ri_name)
-            # even though set_rix_param in property_utils already does default checks
-            # we do it here to help save on time
-            if rm.is_property_set(prop_name) or always_write:
+            if emit_default_params:
                 property_utils.set_riattr_bl_prop(attrs, prop_name, meta, rm, check_inherit=True, remove=remove, force_write=True)
+            else:
+                ri_name = meta['riattr']                
+                # even though set_rix_param in property_utils already does default checks
+                # we do it here to help save on time
+                if rm.is_property_set(prop_name) or meta.get('always_write', False) or self.rman_scene.emit_default_params or attrs.HasParam(ri_name):
+                    property_utils.set_riattr_bl_prop(attrs, prop_name, meta, rm, check_inherit=True, remove=remove, force_write=True)
 
         if self.rman_scene.use_blender_light_link: 
             # these need to removed, if we're using

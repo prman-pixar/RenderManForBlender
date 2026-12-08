@@ -152,9 +152,21 @@ def set_render_variant_config(bl_scene, config, render_config):
 
     if variant == 'xpu':
 
-        xpu_mode_env = envconfig().getenv('RFB_XPU_MODE', '').lower()
+        xpu_mode_env = envconfig().getenv('RFB_XPU_MODE', bl_scene.renderman.batch_xpu_mode).lower()
 
-        if bpy.app.background and xpu_mode_env in ['xpu', 'xpucpu', 'xpugpu']:
+        if bpy.app.background and bl_scene.renderman.batch_xpu_devices:
+            devices = bl_scene.renderman.batch_xpu_devices.split(',')
+            gpus = list()
+            for d in devices:
+                if 'cpu' in d:
+                    render_config.SetInteger('xpu:cpuconfig', 1)
+                elif d.startswith('gpu'):
+                    device_id = int(d[3:])
+                    gpus.append(device_id)
+
+            if gpus:
+                render_config.SetIntegerArray('xpu:gpuconfig', gpus, len(gpus))
+        elif bpy.app.background and xpu_mode_env in ['xpu', 'xpucpu', 'xpugpu']:
             # override the prefs value
             if xpu_mode_env in ['xpu', 'xpucpu']:
                 render_config.SetInteger('xpu:cpuconfig', 1)

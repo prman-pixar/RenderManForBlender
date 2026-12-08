@@ -31,6 +31,7 @@ if not bpy.app.background:
         class PRMAN_OT_Open_Stats(bpy.types.Operator):
             bl_idname = "renderman.rman_open_stats"
             bl_label = "Live Stats"
+            bl_description = "Open the Live Stats window"
 
             def execute(self, context):
                 global RmanStatsWrapperImpl

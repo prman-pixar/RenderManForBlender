@@ -15,6 +15,10 @@ __oneK2__ = 1024.0*1024.0
 RFB_STATS_MANAGER = None
 PROCESS_EVENTS_LIMIT = 50000
 PROCESS_EVENTS_TIME = 10
+BOOTSTRAP_TIMEOUT = 10.0
+
+BROKER_HOST = "127.0.0.1" # default broker running locally
+BROKER_PORT = 9823
 
 LIVE_METRICS = [
     ["/rman/riley.variant", "Variant"],
@@ -107,143 +111,6 @@ class RfBBaseMetric(object):
     def __init__(self, key, label):
         self.key = key
         self.label = label
-
-class RfBLiveStatsClient(object):
-    """ WebSocketStatsClient access for live stats streaming
-
-    NOTE: this is just a copy of LiveStatsClient that's in
-    stportal/core/datamanager.py. We want to make our own because
-    we need a client that doesn't have any Qt in it.
-
-    """
-    def __init__(self):
-
-        # Set up WebSocketStatsClient to be connected on request
-        self._wsc = None
-
-        # The server ID will need to be supplied when a connection is requested
-        self._connected_server_id = None
-
-        # TODO RMAN-18591: Should get these from config object
-        # self._port = 0
-        self._host = "127.0.0.1"
-
-        self.createWebSocketStatsClientInstance()
-
-    def createWebSocketStatsClientInstance(self):
-        try:
-            # Stats library bindings ($RMANTREE/bin/pythonbindings)
-            from rman import Stats
-            self._wsc = Stats.WebSocketStatsClient()
-        except (ImportError, RuntimeError) as exc:
-            rfb_log().warning("Could not create live stats client, "
-                            "live stream disabled: %r", exc)
-            raise          
-
-    def is_valid(self):
-        if self._wsc is None:
-            return False
-        return True
-
-    def connectToServer(self, server_id: str):
-        """ Asynchronously request a connection to a live stats server.
-
-            Calls the stats client connection method which will send an
-            asynchronous request for a connection to the server associated
-            with the given 'server_id' string. Internally this is a new
-            connection thread which will then begin an asynchronous process
-            of connecting to the server.
-
-            wsc.ConnectToServer (C++: WebSocketStatsClient::ConnectToServer)
-            returns immediately. The data poll timer callback will check the
-            connection status and spin up data collection once it sees that
-            the connection is live.
-
-            :param server_id: String ID of requested server
-        """
-        # Nothing to do if the server ID is invalid
-        if not server_id:
-            return
-                 
-        # Nothing to do if already connected to this server
-        if self._wsc.IsConnected() and server_id == self._connected_server_id:
-            return
-
-        # Keep track of current server
-        self._connected_server_id = server_id
-
-        # Asynchronous request
-        rfb_log().debug('Requesting connection to server: %s', server_id)
-        self._wsc.ConnectToServer(self._host, server_id)
-
-    def disconnectFromServer(self):
-        """ Disconnect from currently active server.
-
-            This will post an asynchronous request then block waiting for the
-            async queue to clear.
-            When we return from this method the client is fully disconnected.
-        """
-        if self._wsc.IsConnected():
-            rfb_log().debug('Client disconnecting')
-            self._wsc.DisconnectFromServer()
-            self._connected_server_id = None
-        else:
-            # Usually gets disconnected when server changes to None but we
-            # may get a second request to disconnect for other reasons
-            rfb_log().debug('Client already disconnected')
-
-    def getConnectedServerId(self) -> Union[str, None]:
-        """ Get the ID of the currently connected server.
-            :return: Server ID string or empty string if live connection
-                     is not active.
-        """
-        if self._wsc.IsConnected():
-            return self._connected_server_id
-        else:
-            return None
-
-    def clientConnected(self) -> bool:
-        """ Check connection state.
-
-            :return: True if the WebSocketStatsClient connection is active,
-                     False otherwise.
-        """
-        return self._wsc and self._wsc.IsConnected()
-
-    def failedToConnect(self) -> bool:
-        """ Check if there is a connection failure in the client.
-            :return: True if we've created a WebSocketStatsClient and if
-            the attempt to connect failed. Useful for UI warnings.
-        """
-        return self._wsc and self._wsc.FailedToConnect()
-
-    def connectionStatusString(self) -> str:
-        """ Get a string describing current connection status.
-            Useful for UI display when "FailedToConnect" is true.
-            :return: Client status as a string
-        """
-        return self._wsc.ConnectionStatusString()
-
-    def enableMetric(self, name: str, interval: int = 250):
-        """ Asynchronous request to observe a metric.
-
-            Send asynchronous message to server which will register interest
-            in this metric. If metric is available the WebSocketStatsClient
-            will automatically begin receiving data. The payload data from
-            the metrics is cached and can be retrieved using getLatestData()
-
-            :param name: Full name of metric to be observed
-            :param interval: Requested sampling interval
-        """
-        if self._wsc:
-            self._wsc.EnableMetric(name, interval)
-
-    def getLatestData(self) -> str:
-        """ Get current payload data from WebSocketStatsClient cache.
-            :return: String containing the latest metric payloads in JSON format.
-        """
-        return self._wsc.PullData()
-
 class RfBStatsManager(object):
 
     def __init__(self, rman_render):
@@ -316,8 +183,10 @@ class RfBStatsManager(object):
             return
         
         try:
-            self.mgr = RfBLiveStatsClient()
-            self.is_valid = self.mgr.is_valid()
+            from stportal.core.liveclient import LiveClient
+
+            self.mgr = LiveClient()
+            self.is_valid = True
             
         except Exception as e:
             rfb_log().error(str(e))
@@ -386,17 +255,46 @@ class RfBStatsManager(object):
 
 
     def boot_strap(self):
-        
-        while not self.mgr.clientConnected():
+        from rman import WebSocket
+
+        # make sure our server ID has been registered with the broker
+        rfb_log().debug("Calling stats broker to look for: %s" % self.web_socket_server_id)
+        ba = WebSocket.WebSocketBrokerAccessor(BROKER_HOST, BROKER_PORT)
+        server_found = False
+        while not server_found:
+            if self.boot_strap_thread_kill:
+                rfb_log().debug("Bootstrap thread killed")
+                return    
+            rfb_log().debug("Getting current status from broker")
+            status = WebSocket.BrokerStatus(ba)
+            broker_list = status.splitlines()
+            if len(broker_list) > 2:
+                # Skip status
+                status = broker_list.pop(0)
+                # Skip the extra "idle shutdown time" message
+                broker_list.pop(0)
+                # Now, look for our server in the list
+                for entry in broker_list:
+                    server = entry.split(':')[0].strip() # split server and port
+                    rfb_log().debug("    %s" % server)
+                    if server == self.web_socket_server_id:
+                        rfb_log().debug("        Found our server. Exiting loop.")
+                        server_found = True
+                        break
+            time.sleep(0.5)
+
+        # Request the connection then loop until connected or there is an error
+        rfb_log().debug("Calling requestConnectionToServerId with (%s)" % self.web_socket_server_id)
+        self.mgr.requestConnectionToServerId(self.web_socket_server_id)
+        while not self.mgr.isConnected():
             if self.boot_strap_thread_kill:
                 rfb_log().debug("Bootstrap thread killed")
                 return
-            self.mgr.connectToServer(self.web_socket_server_id) # keep trying to connect
             time.sleep(0.1)
             if self.mgr.failedToConnect():
                 rfb_log().debug('Failed to connect to stats server: %s' % self.mgr.connectionStatusString())
 
-        if self.mgr.clientConnected():
+        if self.mgr.isConnected():
             rfb_log().debug("Connected to stats server. Declare interest")
             for name,label in LIVE_METRICS:
                 # Declare interest
@@ -423,19 +321,18 @@ class RfBStatsManager(object):
 
         self.boot_strap_thread = threading.Thread(target=self.boot_strap)
         self.boot_strap_thread.start()
-        # wait 5 seconds
-        if not self.boot_strap_thread.join(5.0):
+        # wait BOOTSTRAP_TIMEOUT seconds
+        if not self.boot_strap_thread.join(BOOTSTRAP_TIMEOUT):
             # boostrap thread didn't stop, abort
-            self.kill_boostap_thread()
-            if not self.mgr.clientConnected():  
+            self.kill_boostap_thread() 
+            if not self.mgr.isConnected():
                 # if we still can't connect to the stats server, abort 
                 rfb_log().debug("Giving up trying to connect to stats server: %s" % self.mgr.connectionStatusString())             
                 return False
         return True
 
     def is_connected(self):
-        return (self.mgr and self.mgr.clientConnected())
-        # return (self.web_socket_enabled and self.mgr and self.mgr.clientConnected())
+        return (self.mgr and self.mgr.isConnected())
 
     def disconnect(self):
         if self.is_connected():

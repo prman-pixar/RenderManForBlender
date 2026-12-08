@@ -9,6 +9,7 @@ from . import rman_operators_stylized
 from . import rman_operators_mesh
 from . import rman_operators_volumes
 from . import rman_operators_utils
+from . import rman_operators_usd
 
 def register():
     rman_operators_printer.register()
@@ -22,6 +23,7 @@ def register():
     rman_operators_mesh.register()
     rman_operators_volumes.register()
     rman_operators_utils.register()
+    rman_operators_usd.register()
 
 def unregister():
     rman_operators_printer.unregister()
@@ -35,3 +37,4 @@ def unregister():
     rman_operators_mesh.unregister()
     rman_operators_volumes.unregister()
     rman_operators_utils.unregister()
+    rman_operators_usd.unregister()

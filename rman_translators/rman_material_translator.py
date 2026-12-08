@@ -3,7 +3,7 @@ from ..rman_sg_nodes.rman_sg_material import RmanSgMaterial
 from ..rfb_utils import string_utils
 from ..rfb_utils import property_utils
 from ..rfb_utils import shadergraph_utils
-from ..rfb_utils import color_utils
+from ..rfb_utils import object_utils
 from ..rfb_utils import gpmaterial_utils
 from ..rfb_utils import filepath_utils
 from ..rfb_utils.shadergraph_utils import RmanConvertNode
@@ -57,7 +57,9 @@ class RmanMaterialTranslator(RmanTranslator):
         self.bl_type = 'MATERIAL'
 
     def export(self, mat, db_name):
-
+        if mat.renderman.rman_material_override:
+            # we have a material override, we should use the db_name of that material 
+            db_name = object_utils.get_db_name(mat.renderman.rman_material_override)
         sg_material = self.rman_scene.sg_scene.CreateMaterial(db_name)
         rman_sg_material = RmanSgMaterial(self.rman_scene, sg_material, db_name)
         self.update(mat, rman_sg_material)
@@ -75,9 +77,12 @@ class RmanMaterialTranslator(RmanTranslator):
 
         handle = string_utils.sanitize_node_name(rman_sg_material.db_name)
         if mat.grease_pencil:
-            if not mat.node_tree or not shadergraph_utils.is_renderman_nodetree(mat):
+            if rm.rman_material_override:
+                mat = rm.rman_material_override
+            elif not mat.node_tree or not shadergraph_utils.is_renderman_nodetree(mat):
                 self.export_shader_grease_pencil(mat, rman_sg_material, handle=handle)
                 return
+            
 
         if mat.node_tree:
             succeed = self.export_shader_nodetree(mat, rman_sg_material, handle=handle)

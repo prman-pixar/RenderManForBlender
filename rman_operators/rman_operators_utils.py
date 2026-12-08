@@ -269,7 +269,9 @@ class PRMAN_OT_Renderman_Package(Operator):
                                 texpath = txfile.get_output_texture()
                                 texpath = string_utils.expand_string(texpath, asFilePath=None) 
                                 texfile = os.path.basename(texpath)
-                                node[prop_name] = os.path.join('<blend_dir>', 'textures', texfile)
+                                texfile_full = os.path.join('<blend_dir>', 'textures', texfile)
+                                node[prop_name] = texfile_full
+                                setattr(node, prop_name, texfile_full)
                                 
                                 # double check the tex file has been copied. 
                                 diskpath = os.path.join(texture_dir, texfile)
@@ -280,7 +282,10 @@ class PRMAN_OT_Renderman_Package(Operator):
 
                                 continue
 
-                        node[prop_name] = os.path.join('<blend_dir>', 'textures', prop)
+                        texfile_full = os.path.join('<blend_dir>', 'textures', prop)
+                        node[prop_name] = texfile_full
+                        setattr(node, prop_name, texfile_full)
+
                         if colorspace:
                             # we need to set the colorspace again, since we've changed the path to the texture
                             setattr(node, colorspace_nm, colorspace)                        
@@ -380,13 +385,15 @@ class PRMAN_OT_Renderman_Package(Operator):
 
         # include disgust trace
         if self.properties.include_disgust:
-            disgust_trace = string_utils.get_disgust_filename()
-            if disgust_trace and os.path.exists(disgust_trace):
-                disgust_trace_filename = os.path.basename(disgust_trace)
-                pack_filepath = os.path.join(self.directory, disgust_trace_filename) 
-                filepath_utils.localize_disugst_trace(disgust_trace, pack_filepath, remove_dirs, remove_files, z)
-                z.write(pack_filepath, arcname=disgust_trace_filename)
-                remove_files.append(pack_filepath)                        
+            for scene in bpy.data.scenes:
+                for lyr in scene.view_layers:
+                    disgust_trace = string_utils.get_disgust_filename(bl_scene=scene.name, view_layer=lyr.name)
+                    if disgust_trace and os.path.exists(disgust_trace):
+                        disgust_trace_filename = os.path.basename(disgust_trace)
+                        pack_filepath = os.path.join(self.directory, disgust_trace_filename) 
+                        filepath_utils.localize_disugst_trace(disgust_trace, pack_filepath, remove_dirs, remove_files, z)
+                        z.write(pack_filepath, arcname=disgust_trace_filename)
+                        remove_files.append(pack_filepath)                        
 
         # Set all output paths to default.
         scene_utils.reset_workspace(context.scene) 
@@ -430,9 +437,16 @@ class PRMAN_OT_Renderman_Package(Operator):
         bl_scene_file = bpy.data.filepath
         bl_filename = os.path.splitext(os.path.basename(bl_scene_file))[0]
         self.properties.filename = '%s.zip' % bl_filename
-        disgust_trace = string_utils.get_disgust_filename()
-        if disgust_trace and os.path.exists(disgust_trace):        
-            self.properties.include_disgust = True
+        found = False
+        for scene in bpy.data.scenes:
+            for lyr in scene.view_layers:        
+                disgust_trace = string_utils.get_disgust_filename(bl_scene=scene.name, view_layer=lyr.name)
+                if disgust_trace and os.path.exists(disgust_trace):
+                    self.properties.include_disgust = True
+                    found = True
+                    break
+            if found:
+                break
         context.window_manager.fileselect_add(self)
         return{'RUNNING_MODAL'} 
     
@@ -579,20 +593,25 @@ class PRMAN_OT_Find_String_And_Replace(Operator):
     bl_options = {'INTERNAL'}
 
     src_str: StringProperty(default="", name="Source String", description="The source string you want to replace")
+    as_regex: BoolProperty(default=False, name="As Regular Expression", description="Consider the source string as a regular expression.")
     replace_str: StringProperty(default="", name="Replace String", description="The string you want to use to replace the source string")
     do_materials: BoolProperty(default=True, name="Materials", description="If true, apply to nodes in materials")
-    do_lights: BoolProperty(default=True, name="Lightss", description="If true, apply to nodes in lights")
-       
+    do_lights: BoolProperty(default=True, name="Lights", description="If true, apply to nodes in lights")
 
     @classmethod
     def poll(cls, context):
         return context.engine == "PRMAN_RENDER"
 
     def execute(self, context):
+        import re
+
         if self.src_str == "" or self.replace_str == "":
             self.report({'ERROR'}, "Either source or replace strings are empty")
             return {'FINISHED'}
 
+        pattern = None
+        if self.properties.as_regex:
+            pattern = re.compile(self.properties.src_str)
         if self.properties.do_materials:
             for mat in bpy.data.materials:       
                 if mat.node_tree is None:
@@ -609,7 +628,10 @@ class PRMAN_OT_Find_String_And_Replace(Operator):
                         val = getattr(n, prop_name)
                         if val == "":
                             continue
-                        val = val.replace(self.properties.src_str, self.properties.replace_str)
+                        if self.properties.as_regex:
+                            val = re.sub(pattern, self.properties.replace_str, val)
+                        else:
+                            val = val.replace(self.properties.src_str, self.properties.replace_str)
                         setattr(n, prop_name, val)
 
         if self.properties.do_lights:
@@ -628,10 +650,12 @@ class PRMAN_OT_Find_String_And_Replace(Operator):
                         val = getattr(n, prop_name)
                         if val == "":
                             continue
-                        val = val.replace(self.properties.src_str, self.properties.replace_str)
-                        setattr(n, prop_name, val)                
-
-  
+                        if self.properties.as_regex:
+                            val = re.sub(pattern, self.properties.replace_str, val)
+                        else:
+                            val = val.replace(self.properties.src_str, self.properties.replace_str)
+                        setattr(n, prop_name, val)
+          
         return {'FINISHED'}
 
     def invoke(self, context, event=None):

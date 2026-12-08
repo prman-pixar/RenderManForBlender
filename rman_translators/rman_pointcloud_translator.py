@@ -45,22 +45,25 @@ class RmanPointCloudTranslator(RmanTranslator):
         pointcloud.points.foreach_get('radius', radius)
         P = np.reshape(P, (nvertices, 3))
 
-        if np.count_nonzero(radius) == 0:
-            radius = []
-        else:
-            radius = radius * 2.0
-            radius = radius.tolist()
+        # matrix multiply
+        inv = np.array(inv_mtx, dtype=np.float32).reshape(4, 4)                                                                                                      
+        ones = np.ones((len(P), 1), dtype=np.float32)                                                                                                        
+        P = (np.hstack([P, ones]) @ inv.T)[:, :3]
 
-        next_points = []
-        P = [Vector(p) @ inv_mtx for p in P]
         
         # if this is empty continue:
-        if not P or len(P) < 1:
+        if not P.any():
             if rman_sg_pointcloud.sg_pointcloud:
                 rman_sg_pointcloud.sg_node.RemoveChild(rman_sg_pointcloud.sg_pointcloud)
             rman_sg_pointcloud.is_transforming = False
             rman_sg_pointcloud.is_deforming = False
             return None    
+        
+        if not radius.any():
+            radius = None
+        else:
+            radius = radius * 2.0
+        next_points = []
 
         bl_attributes = self.get_attributes_for_points(ob)
         velocity = bl_attributes.get('velocity', None)          
@@ -72,7 +75,7 @@ class RmanPointCloudTranslator(RmanTranslator):
         primvar = rman_sg_pointcloud.sg_pointcloud.GetPrimVars()
         primvar.Clear()                       
 
-        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex")        
+        primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P.ravel().data, "vertex")        
         
         if rman_sg_pointcloud.deform_motion_steps and velocity and velocity.rman_type == 'vector':    
             # calculate a scale for the velocity
@@ -81,19 +84,17 @@ class RmanPointCloudTranslator(RmanTranslator):
             motion_scale = shutter_interval / (self.rman_scene.bl_scene.render.fps / self.rman_scene.bl_scene.render.fps_base)
             velocity = np.reshape(velocity.values, (nvertices, 3))
             
-            for i in range(len(P)):
-                p = P[i]
-                v = (Vector(velocity[i]) * motion_scale) @ inv_mtx
-                next_points.append(p + v)       
+            vel_scaled = (velocity * motion_scale)
+            next_points = P + (np.hstack([vel_scaled, np.zeros((len(vel_scaled), 1))]) @ inv.T)[:, :3]             
 
             super().set_primvar_times(rman_sg_pointcloud.deform_motion_steps, primvar)
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P, "vertex", 0)
-            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, next_points, "vertex", 1)
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, P.ravel().data, "vertex", 0)
+            primvar.SetPointDetail(self.rman_scene.rman.Tokens.Rix.k_P, next_points.ravel().data, "vertex", 1)
         else:
             primvar.SetTimes([])          
 
-        if radius:
-            primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, radius, "vertex")
+        if radius is not None:
+            primvar.SetFloatDetail(self.rman_scene.rman.Tokens.Rix.k_width, radius.data, "vertex")
 
         BlAttribute.set_rman_primvars(primvar, bl_attributes)         
             

@@ -57,34 +57,6 @@ class PRMAN_OT_Attach_Stylized_Pattern(bpy.types.Operator):
 
     stylized_pattern: EnumProperty(name="", items=rman_stylized_patterns)
 
-    def add_manifolds(self, nt, pattern_node):
-        pxr_to_float3_nm = rman_bl_nodes.__BL_NODES_MAP__['PxrToFloat3']
-        pxr_manifold3d_nm = rman_bl_nodes.__BL_NODES_MAP__['PxrManifold3D']
-        pxr_projector_nm = rman_bl_nodes.__BL_NODES_MAP__['PxrProjector']
-
-        pxr_manifold3d = nt.nodes.new(pxr_manifold3d_nm) 
-        pxr_to_float3_1 = nt.nodes.new(pxr_to_float3_nm) 
-
-        nt.links.new(pxr_manifold3d.outputs['resultX'], pxr_to_float3_1.inputs['inputR'])
-        nt.links.new(pxr_manifold3d.outputs['resultY'], pxr_to_float3_1.inputs['inputG'])
-        nt.links.new(pxr_manifold3d.outputs['resultZ'], pxr_to_float3_1.inputs['inputB'])
-        nt.links.new(pxr_to_float3_1.outputs['resultRGB'], pattern_node.inputs['inputPtriplanar'])
-        pxr_to_float3_1.inputs['inputR'].ui_open = False
-        pxr_to_float3_1.inputs['inputG'].ui_open = False
-        pxr_to_float3_1.inputs['inputB'].ui_open = False
-        pattern_node.inputs['inputPtriplanar'].ui_open = False
-
-        pxr_to_float3_2 = nt.nodes.new(pxr_to_float3_nm) 
-        pxr_projector = nt.nodes.new(pxr_projector_nm) 
-
-        pxr_projector.coordsys = "NDC"
-        nt.links.new(pxr_projector.outputs['resultS'], pxr_to_float3_2.inputs['inputR'])
-        nt.links.new(pxr_projector.outputs['resultT'], pxr_to_float3_2.inputs['inputG'])
-        nt.links.new(pxr_to_float3_2.outputs['resultRGB'], pattern_node.inputs['inputTextureCoords'])    
-        pxr_to_float3_2.inputs['inputR'].ui_open = False
-        pxr_to_float3_2.inputs['inputG'].ui_open = False
-        pattern_node.inputs['inputTextureCoords'].ui_open = False
-        
     def add_utility_slot(self, node, prop_name, coll_nm, coll_idx_nm, param_array_type):
         context_override = bpy.context.copy()
         context_override["node"] = node
@@ -178,10 +150,6 @@ class PRMAN_OT_Attach_Stylized_Pattern(bpy.types.Operator):
 
                 # now, link stylized pattern to the first element
                 nt.links.new(pattern_node.outputs['resultAOV'], node.inputs[sub_prop_nm]) 
-                
-                # Add manifolds
-                if self.properties.stylized_pattern == "PxrStylizedControl":
-                    self.add_manifolds(nt, pattern_node)                   
 
             else:
                 if node.inputs[prop_name].is_linked:
@@ -195,10 +163,6 @@ class PRMAN_OT_Attach_Stylized_Pattern(bpy.types.Operator):
                         setattr(pattern_node, param_name, val)
             
                 nt.links.new(pattern_node.outputs['resultAOV'], node.inputs[prop_name])
-
-                # Add manifolds      
-                if self.properties.stylized_pattern == "PxrStylizedControl":
-                    self.add_manifolds(nt, pattern_node)         
     
     def execute(self, context):
         selected_objects = context.selected_objects
@@ -240,7 +204,7 @@ class PRMAN_OT_Add_Stylized_Filter(bpy.types.Operator):
         nt = world.node_tree
         is_xpu = scene.renderman.renderVariant == "xpu"
         filter_name = self.properties.filter_name
-        if is_xpu and filter_name == "PxrStylizedHatchingSampleXPU":
+        if is_xpu and filter_name in ("PxrStylizedHatchingSampleXPU", "PxrStylizedToonSampleXPU"):
             output = shadergraph_utils.find_node(world, 'RendermanSamplefiltersOutputNode')
             if not output:
                 bpy.ops.material.rman_add_rman_nodetree('EXEC_DEFAULT', idtype='world')
@@ -262,7 +226,10 @@ class PRMAN_OT_Add_Stylized_Filter(bpy.types.Operator):
                 break
 
         if not free_socket:
-            bpy.ops.node.rman_add_displayfilter_node_socket('EXEC_DEFAULT')
+            if output.bl_idname == 'RendermanSamplefiltersOutputNode':
+                bpy.ops.node.rman_add_samplefilter_node_socket('EXEC_DEFAULT')
+            else:
+                bpy.ops.node.rman_add_displayfilter_node_socket('EXEC_DEFAULT')
             free_socket = output.inputs[len(output.inputs)-1]
 
         nt.links.new(filter_node.outputs[0], free_socket)

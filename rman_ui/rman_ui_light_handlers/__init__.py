@@ -11,9 +11,22 @@ from .frustrum_draw_helper import FrustumDrawHelper
 from mathutils import Vector, Matrix, Quaternion
 import mathutils
 import math
-import ice
+# OIIO
+try:
+    import thirdparty.OpenImageIO as oiio
+except ImportError as e:
+    rfb_log().debug("Cannot import thirdpart.OpenImageIO. Use Blender's.")
+    import OpenImageIO as oiio
+import numpy
 import bpy
 import gpu
+
+ice = None
+try:
+    import ice
+except ImportError as e:
+    rfb_log().debug("Cannot import ice module")
+    ice = None
 
 if not bpy.app.background:
     from gpu_extras.batch import batch_for_shader
@@ -553,13 +566,10 @@ def _get_indices(l):
 
 def _get_indices_tris(l):
     indices = []
-    for i in range(0, len(l)):
-        if i == len(l)-1:
-            indices.append((i-1, i, 0))
-        else:
-            indices.append((i, i+1, i+2)) 
+    for i in range(1, len(l)-1):
+        indices.append((0, i, i+1))
 
-    return indices 
+    return indices
 
 def _get_sun_direction(ob):
     light = ob.data
@@ -614,48 +624,87 @@ def _get_sun_direction(ob):
 def load_gl_texture(tex):
     global _PRMAN_TEX_CACHE_
     real_path = string_utils.expand_string(tex)
+    texture = None
+    if real_path.endswith('.tex') and ice:
+        ice._registry.Mark() 
+        iceimg = ice.Load(real_path)
+        iceimg = iceimg.TypeConvert(ice.constants.FLOAT)
 
-    ice._registry.Mark() 
-    iceimg = ice.Load(real_path)
-    iceimg = iceimg.TypeConvert(ice.constants.FLOAT)
-
-    x1, x2, y1, y2 = iceimg.DataBox()
-    width = (x2 - x1) + 1
-    height = (y2 - y1) + 1 
-
-    # Resize image to be max 2k
-    maxRes = 2048
-    largestDim = height 
-    if width > height:
-        largestDim = width
-    scaledImg = None
-    if largestDim > maxRes:
-        scale = (maxRes/largestDim, maxRes/largestDim)
-        scaledImg = iceimg.Resize(scale)
-    
-    # if the image was scaled, then get values for the scaled version
-    if scaledImg:
-        iceimg = scaledImg
-        x1, x2, y1, y2 = scaledImg.DataBox()
+        x1, x2, y1, y2 = iceimg.DataBox()
         width = (x2 - x1) + 1
         height = (y2 - y1) + 1 
 
-    numChannels = iceimg.Ply() 
-    iFormat = 'RGBA32F'
-    if numChannels != 4:
-        # if this is not a 4-channel image, we create a card with an alpha
-        # and composite the image over the card
-        bg = ice.Card(ice.constants.FLOAT, [0,0,0,1])
-        iceimg = bg.Over(iceimg)
+        # Resize image to be max 2k
+        maxRes = 2048
+        largestDim = height 
+        if width > height:
+            largestDim = width
+        scaledImg = None
+        if largestDim > maxRes:
+            scale = (maxRes/largestDim, maxRes/largestDim)
+            scaledImg = iceimg.Resize(scale)
+        
+        # if the image was scaled, then get values for the scaled version
+        if scaledImg:
+            iceimg = scaledImg
+            x1, x2, y1, y2 = scaledImg.DataBox()
+            width = (x2 - x1) + 1
+            height = (y2 - y1) + 1 
 
-    # Generate texture
-    buffer = iceimg.AsByteArray()
-    pixels = gpu.types.Buffer('FLOAT', len(buffer), buffer)
-    texture = gpu.types.GPUTexture((width, height), format=iFormat, data=pixels)
-    _PRMAN_TEX_CACHE_[tex] = texture
+        numChannels = iceimg.Ply() 
+        iFormat = 'RGBA32F'
+        if numChannels != 4:
+            # if this is not a 4-channel image, we create a card with an alpha
+            # and composite the image over the card
+            bg = ice.Card(ice.constants.FLOAT, [0,0,0,1])
+            iceimg = bg.Over(iceimg)
 
-    ice._registry.RemoveToMark()
-    del iceimg   
+        # Generate texture
+        buffer = iceimg.AsByteArray()
+        pixels = gpu.types.Buffer('FLOAT', len(buffer), buffer)
+        texture = gpu.types.GPUTexture((width, height), format=iFormat, data=pixels)
+        _PRMAN_TEX_CACHE_[tex] = texture
+
+        ice._registry.RemoveToMark()
+        del iceimg   
+
+    else:     
+        inp = oiio.ImageInput.open(real_path)
+        spec = inp.spec()
+        width = spec.width
+        height = spec.height
+        numChannels = spec.nchannels
+
+        # Read pixels as float32, shape: (height, width, numChannels)
+        pixels_array = inp.read_image(oiio.FLOAT)
+        inp.close()
+
+        # Resize image to be max 2k
+        maxRes = 2048
+        largestDim = max(width, height)
+        if largestDim > maxRes:
+            scale = maxRes / largestDim
+            new_width = int(width * scale)
+            new_height = int(height * scale)
+            roi = oiio.ROI(0, new_width, 0, new_height, 0, 1, 0, numChannels)
+            pixels_array = oiio.ImageBufAlgo.resize(oiio.ImageBuf(spec, pixels_array), roi=roi).get_pixels(oiio.FLOAT)
+            width = new_width
+            height = new_height
+
+        iFormat = 'RGBA32F'
+        if numChannels != 4:
+            # Composite image over a black opaque card to produce 4-channel RGBA
+            rgba = numpy.zeros((height, width, 4), dtype=numpy.float32)
+            rgba[:, :, 3] = 1.0  # alpha = 1
+            ch = min(numChannels, 3)
+            rgba[:, :, :ch] = pixels_array[:, :, :ch]
+            pixels_array = rgba
+
+        # Generate texture
+        flat = pixels_array.flatten()
+        buffer = gpu.types.Buffer('FLOAT', len(flat), flat)
+        texture = gpu.types.GPUTexture((width, height), format=iFormat, data=buffer)
+        _PRMAN_TEX_CACHE_[tex] = texture
 
     return texture  
 
@@ -771,9 +820,6 @@ def draw_solid(ob, pts, mtx, uvs=list(), indices=None, tex='', col=None):
     if bpy.context.space_data.shading.type in ['WIREFRAME', 'RENDERED']:
         return
 
-    if rm.is_rman_viewport_rendering:
-        return    
-
     if not prefs_utils.get_pref('rman_viewport_draw_lights_textured'):
         return
     
@@ -792,18 +838,20 @@ def draw_solid(ob, pts, mtx, uvs=list(), indices=None, tex='', col=None):
         if not texture:
             texture = load_gl_texture(tex)
 
-        SHADER_SOLID_IMAGE.bind()
-        matrix = bpy.context.region_data.perspective_matrix
-        SHADER_SOLID_IMAGE.uniform_float("viewProjectionMatrix", matrix @ mtx)
-        SHADER_SOLID_IMAGE.uniform_sampler("image", texture)
-        gpu.state.blend_set("ALPHA")
-        gpu.state.depth_test_set("LESS")
-        batch.draw(SHADER_SOLID_IMAGE)           
-        gpu.state.depth_test_set("NONE")
-        gpu.state.blend_set("NONE")
+        if texture:
+            SHADER_SOLID_IMAGE.bind()
+            matrix = bpy.context.region_data.perspective_matrix
+            SHADER_SOLID_IMAGE.uniform_float("viewProjectionMatrix", matrix @ mtx)
+            SHADER_SOLID_IMAGE.uniform_sampler("image", texture)
+            gpu.state.blend_set("ALPHA")
+            gpu.state.depth_test_set("LESS")
+            batch.draw(SHADER_SOLID_IMAGE)           
+            gpu.state.depth_test_set("NONE")
+            gpu.state.blend_set("NONE")
+            return
     
 
-    elif col:
+    if col:
         batch = batch_for_shader(SHADER_SOLID_COLOR, 'TRIS', {"position": pts}, indices=indices)  
 
         lightColor = (col[0], col[1], col[2], 1.0)
@@ -1106,11 +1154,13 @@ def draw_disk_light(ob):
  
     m = ob_matrix @ __MTX_Y_180__ 
     col = light_shader.lightColor    
-    disk.insert(0, ob_matrix @ __MTX_Y_180__  @ Vector((0.0, 0.0, 0.0)))
+    disk_pts = [Vector((0.0, 0.0, 0.0))] + [Vector(pt) for pt in s_diskLight]
+    n = len(disk_pts)
     indices = []
-    for i in range(1, len(disk)):
-        indices.append((0, i, i+1))
-    draw_solid(ob, s_diskLight, m, col=col, indices=indices)   
+    for i in range(1, n):
+        next_i = i + 1 if i < n - 1 else 1
+        indices.append((0, i, next_i))
+    draw_solid(ob, disk_pts, m, col=col, indices=indices)
 
 def draw_dist_light(ob):      
     
@@ -1521,7 +1571,8 @@ def draw_barn_light_filter(ob, light_shader, light_shader_name):
     radius = 1.0
     if light_shader_name in ['PxrGoboLightFilter', 'PxrCookieLightFilter']:
         radius = 0.0
-    _BARN_LIGHT_DRAW_HELPER_.update_input_params(ob, radius)
+    filter_to_world = Matrix(ob.matrix_world) @ __MTX_Y_180__
+    _BARN_LIGHT_DRAW_HELPER_.update_input_params(ob, radius, filter_to_world)
     vtx_buffer = _BARN_LIGHT_DRAW_HELPER_.vtx_buffer()
 
     pts = [m @ Vector(pt) for pt in vtx_buffer ]

@@ -54,7 +54,7 @@ class RmanSpool(object):
 
         if bl_scene and bl_scene.renderman.rfb_disgust:
             # set disgust trace
-            disgust_trace = string_utils.get_disgust_filename()
+            disgust_trace = string_utils.get_disgust_filename(bl_scene=bl_scene.name, view_layer=self.depsgraph.view_layer_eval.name)
             if self.is_localqueue:
                 # LocalQueue doesn't support the setenv key
                 envkeys.append('riley_capture=%s' % disgust_trace)

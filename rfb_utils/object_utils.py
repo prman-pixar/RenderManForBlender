@@ -3,7 +3,14 @@ from .prefs_utils import get_pref
 from . import string_utils
 
 # These types don't create instances
-_RMAN_NO_INSTANCES_ = ['EMPTY', 'EMPTY_INSTANCER', 'LIGHTFILTER']
+RMAN_NO_INSTANCES = frozenset({'EMPTY', 'EMPTY_INSTANCER', 'LIGHTFILTER'})
+
+DEFORMING_MODIFIERS = frozenset({'ARMATURE', 'MESH_SEQUENCE_CACHE', 'CAST', 'CLOTH', 'CURVE', 'DISPLACE',
+                           'HOOK', 'LATTICE', 'MESH_DEFORM', 'SHRINKWRAP', 'EXPLODE',
+                           'SIMPLE_DEFORM', 'SMOOTH', 'WAVE', 'SOFT_BODY',
+                           'SURFACE', 'MESH_CACHE', 'FLUID_SIMULATION',
+                           'DYNAMIC_PAINT'})
+DEFORMING_BLUR_OBJECT_TYPES = frozenset({'MESH', 'FLUID', 'CURVES'})
 
 def get_db_name(ob, rman_type='', psys=None):
     db_name = ''    
@@ -69,12 +76,6 @@ def is_light_filter(ob):
     rm = ob.data.renderman
     return (rm.renderman_light_role == 'RMAN_LIGHTFILTER')
 
-def is_portal_light(ob):
-    if ob.type != 'LIGHT':
-        return False
-    rm = ob.data.renderman
-    return (rm.renderman_light_role == 'RMAN_LIGHT' and rm.get_light_node_name() == 'PxrPortalLight')
-
 def is_empty_instancer(ob):
     return (_detect_primitive_(ob) == 'EMPTY_INSTANCER')
 
@@ -134,11 +135,6 @@ def _is_deforming_(ob, scene):
     if ob.is_deform_modified(scene, "RENDER"):
         return True
 
-    deforming_modifiers = ['ARMATURE', 'MESH_SEQUENCE_CACHE', 'CAST', 'CLOTH', 'CURVE', 'DISPLACE',
-                           'HOOK', 'LATTICE', 'MESH_DEFORM', 'SHRINKWRAP', 'EXPLODE',
-                           'SIMPLE_DEFORM', 'SMOOTH', 'WAVE', 'SOFT_BODY',
-                           'SURFACE', 'MESH_CACHE', 'FLUID_SIMULATION',
-                           'DYNAMIC_PAINT']
     if ob.modifiers:
         # special cases for auto subd/displace detection
         if len(ob.modifiers) == 1 and is_subd_last(ob):
@@ -147,7 +143,7 @@ def _is_deforming_(ob, scene):
             return False
 
         for mod in ob.modifiers:
-            if mod.type in deforming_modifiers:
+            if mod.type in DEFORMING_MODIFIERS:
                 return True
     if ob.data and hasattr(ob.data, 'shape_keys') and ob.data.shape_keys:
         return True
@@ -167,16 +163,6 @@ def is_transforming(ob, recurse=False):
         if not transforming and ob.parent.type == 'CURVE' and ob.parent.data:
             transforming = ob.parent.data.use_path
     return transforming
-
-def has_empty_parent(ob):
-    # check if the parent of ob is an Empty
-    if not ob:
-        return False
-    if not ob.parent:
-        return False
-    if _detect_primitive_(ob.parent) == 'EMPTY':
-        return True
-    return False
 
 def find_parent(ob):
     # Look for a parent that is not an armature or a camera
@@ -206,6 +192,12 @@ def prototype_key(ob):
                     if data_ob.original.data:
                         return '%s-CURVES-DATA' % data_ob.original.data.name_full
                     return '%s-CURVES-DATA' % ob.object.data.name_full
+                elif isinstance(ob.object.data, bpy.types.PointCloud):
+                    # see below about gpu_acceleration bug
+                    data_ob = bpy.data.objects[ob.object.name]
+                    if data_ob.original.data:
+                        return '%s-POINTCLOUD-DATA' % data_ob.original.data.name_full
+                    return '%s-POINTCLOUD-DATA' % ob.object.data.name_full                
                 else:
                     return '%s-%s-DATA' % (ob.object.type, ob.object.data.name_full)
             else:
@@ -235,7 +227,10 @@ def prototype_key(ob):
                 name is not unique when you have multiple Curves object.
                 '''
                 data_ob = bpy.data.objects[ob.object.name]
-                return '%s-CURVES-DATA' % data_ob.original.data.name_full            
+                return '%s-CURVES-DATA' % data_ob.original.data.name_full 
+            elif isinstance(ob.object.data, bpy.types.PointCloud):
+                data_ob = bpy.data.objects[ob.object.name]
+                return '%s-POINTCLOUD-DATA' % data_ob.original.data.name_full                           
             return '%s-%s-DATA' % (ob.object.type, ob.object.data.name_full)
         return '%s-%s-OBJECT' % (ob.object.type, ob.object.original.name_full)
     elif ob.data:
@@ -263,7 +258,14 @@ def prototype_key(ob):
             name is not unique when you have multiple Curves object.
             '''
             data_ob = bpy.data.objects[ob.name]
-            return '%s-CURVES-DATA' % data_ob.original.data.name_full   
+            return '%s-CURVES-DATA' % data_ob.original.data.name_full
+        elif isinstance(ob.data, bpy.types.PointCloud):
+            '''
+            Looks like a similar problem as above happens with Curves as well. The data block
+            name is not unique when you have multiple Curves object.
+            '''
+            data_ob = bpy.data.objects[ob.name]
+            return '%s-POINTCLOUD-DATA' % data_ob.original.data.name_full             
         return '%s-%s-DATA' % (ob.type, ob.original.data.original.name_full)
     return '%s-%s-OBJECT' % (ob.type, ob.original.name_full)
 
@@ -324,8 +326,8 @@ def _detect_primitive_(ob):
             if ob.is_instancer:
                 return 'EMPTY_INSTANCER'
             return 'EMPTY'
-        elif ob.type == 'GPENCIL':
-            return 'GPENCIL'
+        elif ob.type == 'GREASEPENCIL':
+            return 'GREASEPENCIL'
         else:
             return ob.type
     else:
@@ -358,19 +360,3 @@ def get_active_material(ob):
                 if mat:
                     break
     return mat
-
-def _get_used_materials_(ob):
-    if ob.type == 'MESH' and len(ob.data.materials) > 0:
-        if len(ob.data.materials) == 1:
-            return [ob.data.materials[0]]
-        mat_ids = []
-        mesh = ob.data
-        num_materials = len(ob.data.materials)
-        for p in mesh.polygons:
-            if p.material_index not in mat_ids:
-                mat_ids.append(p.material_index)
-            if num_materials == len(mat_ids):
-                break
-        return [mesh.materials[i] for i in mat_ids]
-    else:
-        return [ob.active_material]     

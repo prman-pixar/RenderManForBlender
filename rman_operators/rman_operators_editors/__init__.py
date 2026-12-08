@@ -19,6 +19,6 @@ def unregister():
     rman_operators_editors_stylized.unregister()
     rman_operators_editors_tracegroups.unregister()
     rman_operators_editors_workspace.unregister()
-    rman_operators_editors_lightmixer.unregister()  
+    rman_operators_editors_lightmixer.unregister()
     rman_operators_editors_vol_aggregates.unregister()  
                              

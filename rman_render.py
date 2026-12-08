@@ -647,6 +647,8 @@ class BlRenderResultHelper:
         if denoised_passes is None:
             return
         for i, dspy_nm in enumerate(denoised_passes.keys()):
+            if i not in self.bl_image_rps:
+                continue
             rp = self.bl_image_rps[i]
             denoised_image = denoised_passes[dspy_nm]
             if denoised_image is None:
@@ -666,9 +668,6 @@ class BlRenderResultHelper:
                 img_format = ice.constants.FMT_EXRFLOAT
                 ext = 'exr'
                 for i, dspy_nm in enumerate(self.dspy_dict['displays'].keys()):
-                    if dspy_nm in ['optix_denoiser_albedo', 'optix_denoiser_normal']:
-                        # don't write out these displays; they're only for the optix denoiser
-                        continue
                     filepath = self.dspy_dict['displays'][dspy_nm]['filePath']
 
                     #if i == 0:
@@ -726,7 +725,7 @@ class RmanRender(object):
         self.viewport_res_x = -1
         self.viewport_res_y = -1
         self.viewport_buckets = list()
-        self._draw_viewport_buckets = False
+        
         self.stats_mgr = RfBStatsManager(self)
         self.deleting_bl_engine = threading.Lock()
         self.stop_render_mtx = threading.Lock()
@@ -739,6 +738,11 @@ class RmanRender(object):
         self.bl_rr_helper = None
 
         self.bufer_is_zero = False
+        self.rman_viewport_draw_bucket = False
+        self.rman_viewport_draw_progress = False
+        self.bucket_color = []
+        self.progress_color = []
+        self.gpu_shader = None
 
         # hold onto this or python will unload it
         self.preloaded_dsos = list()
@@ -890,12 +894,10 @@ class RmanRender(object):
         return (self.rman_context.is_interactive_running() and self.rman_scene.ipr_render_into == 'it')
 
     def do_draw_buckets(self):
-        if self.use_qn:
-            return False
-        return get_pref('rman_viewport_draw_bucket', default=True) and self.rman_context.is_refining()
+        return self.rman_viewport_draw_bucket and self.rman_context.is_refining()
 
     def do_draw_progressbar(self):
-        return get_pref('rman_viewport_draw_progress') and self.stats_mgr.is_connected() and self.stats_mgr._progress < 100    
+        return self.rman_viewport_draw_progress and self.stats_mgr.is_connected() and self.stats_mgr._progress < 100    
 
     def start_export_stats_thread(self): 
         # start an export stats thread
@@ -925,13 +927,15 @@ class RmanRender(object):
         self.use_qn = False 
         self.bufer_is_zero = False
         self.bl_rr_helper = None
+        self.rman_viewport_draw_bucket = False
+        self.rman_viewport_draw_progress = False
 
     def create_scene(self, config, render_config):
         self.sg_scene = self.sgmngr.CreateScene(config, render_config, self.stats_mgr.rman_stats_session)
         return self.stats_mgr.attach()
     
-    def configure_disgust(self):
-        disgust_trace = string_utils.get_disgust_filename()
+    def configure_disgust(self, bl_scene, view_layer):
+        disgust_trace = string_utils.get_disgust_filename(bl_scene=bl_scene, view_layer=view_layer)
         env_var = envconfig().getenv('RILEY_CAPTURE', default=disgust_trace)
         if env_var == disgust_trace:
             # only set, if RILEY_CAPTURE is not found in the environment
@@ -1037,7 +1041,7 @@ class RmanRender(object):
             self.start_export_stats_thread()
             if boot_strapping:
                 # This is our first time exporting
-                if not self.rman_scene.export_for_final_render(depsgraph, self.sg_scene, bl_layer):
+                if not self.rman_scene.export_for_final_render(bpy.context, depsgraph, self.sg_scene, bl_layer):
                     self.stop_render(stop_draw_thread=False)
                     self.del_bl_engine()                           
                     return False                    
@@ -1064,14 +1068,14 @@ class RmanRender(object):
             render_cmd = "prman -live"
         render_cmd = self._append_render_cmd(render_cmd)
         if boot_strapping:
-            self.configure_disgust()
+            self.configure_disgust(self.bl_scene.name, bl_layer.name)
             
             render = self.rman_scene.bl_scene.render            
             image_scale = render.resolution_percentage * 0.01
             width = int(render.resolution_x * image_scale)
             height = int(render.resolution_y * image_scale)   
 
-            if self.use_qn:
+            if self.use_qn and is_render_into_blender:
                 if self.bl_rr_helper:
                     self.rman_denoiser.bootstrap(self.bl_rr_helper.width, self.bl_rr_helper.height, rm.ai_denoiser_asymmetry, rm.blender_denoiser_use_color_pass)
                 else:
@@ -1151,7 +1155,7 @@ class RmanRender(object):
                         rfb_log().debug("Frame: %d" % frame)
                         if frame == bl_scene.frame_start:
                             self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                            self.rman_scene.export_for_final_render(depsgraph, self.sg_scene, bl_view_layer)
+                            self.rman_scene.export_for_final_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                             self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                         else:
                             self.rman_scene_sync.batch_update_scene(bpy.context, depsgraph)
@@ -1181,7 +1185,7 @@ class RmanRender(object):
                         self.bl_engine.frame_set(frame, subframe=0.0)
                         rfb_log().debug("Frame: %d" % frame)
                         self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                        self.rman_scene.export_for_final_render(depsgraph, self.sg_scene, bl_view_layer)
+                        self.rman_scene.export_for_final_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                         self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                             
                         rib_output = string_utils.expand_string(rm.path_rib_output, 
@@ -1221,7 +1225,7 @@ class RmanRender(object):
                 bl_view_layer = depsgraph.view_layer_eval      
                 rfb_log().info("Parsing scene...")      
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)       
-                self.rman_scene.export_for_final_render(depsgraph, self.sg_scene, bl_view_layer)
+                self.rman_scene.export_for_final_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                 rib_output = string_utils.expand_string(rm.path_rib_output, 
                                                         asFilePath=True)            
@@ -1292,14 +1296,14 @@ class RmanRender(object):
             bl_layer = depsgraph.view_layer_eval
             self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
             self.start_export_stats_thread()
-            self.rman_scene.export_for_bake_render(depsgraph, self.sg_scene, bl_layer)
+            self.rman_scene.export_for_bake_render(bpy.context, depsgraph, self.sg_scene, bl_layer)
             self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
 
             self._dump_rib_(self.bl_scene.frame_current)
             rfb_log().info("Finished parsing scene. Total time: %s" % string_utils._format_time_(time.time() - time_start)) 
             render_cmd = "prman -blocking"
             render_cmd = self._append_render_cmd(render_cmd)  
-            self.configure_disgust()      
+            self.configure_disgust(self.bl_scene.name, depsgraph.view_layer_eval.name)      
             self.sg_scene.Render(render_cmd)
             self.start_stats_thread()
         except Exception as e:      
@@ -1345,7 +1349,7 @@ class RmanRender(object):
                 try:
                     self.bl_engine.frame_set(frame, subframe=0.0)
                     self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                    self.rman_scene.export_for_bake_render(depsgraph, self.sg_scene, bl_view_layer)
+                    self.rman_scene.export_for_bake_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                     self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                     rib_output = string_utils.expand_string(rm.path_rib_output, 
                                                             asFilePath=True)                                                                            
@@ -1374,7 +1378,7 @@ class RmanRender(object):
                 bl_view_layer = depsgraph.view_layer_eval         
                 rfb_log().info("Parsing scene...")
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)             
-                self.rman_scene.export_for_bake_render(depsgraph, self.sg_scene, bl_view_layer)
+                self.rman_scene.export_for_bake_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                 rib_output = string_utils.expand_string(rm.path_rib_output, 
                                                         asFilePath=True)            
@@ -1421,6 +1425,7 @@ class RmanRender(object):
         self.rman_render_into = self.rman_scene.ipr_render_into
         self.bl_viewport = context.space_data
         self.use_qn = (self.bl_scene.renderman.blender_ipr_denoiser == display_utils.RFB_DENOISER_AI)
+        bl_view_layer = depsgraph.view_layer_eval
         
         self.rman_callbacks.clear()
         # register the blender display driver
@@ -1434,7 +1439,6 @@ class RmanRender(object):
                 ec.RegisterCallback("Render", live_render_cb, self)
                 self.rman_callbacks["Render"] = live_render_cb                    
                 self.viewport_buckets.clear()
-                self._draw_viewport_buckets = True
             else:
                 rman.Dspy.EnableDspyServer()
         except:
@@ -1447,11 +1451,6 @@ class RmanRender(object):
 
         if self.use_qn:
             preload_quicklynoiseless()
-            if self.rman_render_into == "blender":
-                envconfig().set_qn_dspy("blender", immediate_close=True)
-            else:
-                # to be able to use quicklynoieless with "it", set RMAN_QN_DISPLAY to d_socket
-                envconfig().set_qn_dspy("socket", immediate_close=True)  
 
         if not self._check_prman_license():
             return False   
@@ -1469,7 +1468,8 @@ class RmanRender(object):
 
         time_start = time.time()   
         if self.progress_bar_window:
-            self.progress_bar_window.time_start = time_start       
+            self.progress_bar_window.time_start = time_start 
+            self.progress_bar_app.processEvents()      
 
         config = rman.Types.RtParamList()
         render_config = rman.Types.RtParamList()
@@ -1498,16 +1498,17 @@ class RmanRender(object):
             self.bl_engine.report({'ERROR'}, 'Could not connect to the stats server. Aborting...' )
             self.stop_render(stop_draw_thread=False)
             self.del_bl_engine()
+            if self.progress_bar_app:
+                self.progress_bar_app.quit()
+                self.progress_bar_app = None
+                self.progress_bar_window = None 
             return False
 
         try:
             self.rman_scene_sync.sg_scene = self.sg_scene
             rfb_log().info("Parsing scene...")        
             self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-            self.start_export_stats_thread()    
-
-            if self.progress_bar_app:
-                self.progress_bar_app.processEvents()    
+            self.start_export_stats_thread()     
 
             # start an app timer function to peridodically call engine.tag_redaw()
             # NOTE: this used to by a python thread, but because of RMAN-24005
@@ -1516,7 +1517,7 @@ class RmanRender(object):
                 DRAW_THREAD = functools.partial(draw_threading_func, self)
                 bpy.app.timers.register(DRAW_THREAD, first_interval=0.01)                
 
-            if not self.rman_scene.export_for_interactive_render(context, depsgraph, self.sg_scene):
+            if not self.rman_scene.export_for_interactive_render(context, depsgraph, self.sg_scene, bl_view_layer):
                 if self.bl_engine:
                     self.bl_engine.report({'ERROR'}, 'Cancel requested. Aborting...' )              
                 
@@ -1550,9 +1551,19 @@ class RmanRender(object):
             render_cmd = "prman -live"   
             render_cmd = self._append_render_cmd(render_cmd)
             self.rman_scene_sync.reset() # reset the rman_scene_sync instance
-            self.configure_disgust()
+            self.configure_disgust(self.bl_scene.name, depsgraph.view_layer_eval.name)
             self.sg_scene.Render(render_cmd)
             self.start_stats_thread()
+
+            self.rman_viewport_draw_bucket = get_pref('rman_viewport_draw_bucket', default=True) and not self.use_qn
+            self.rman_viewport_draw_progress = get_pref('rman_viewport_draw_progress')
+            self.bucket_color = get_pref('rman_viewport_bucket_color', default=RMAN_RENDERMAN_BLUE)
+            self.progress_color = get_pref('rman_viewport_progress_color', default=RMAN_RENDERMAN_BLUE) 
+            if BLENDER_41:
+                uniform_color = 'UNIFORM_COLOR'
+            else:
+                uniform_color = '2D_UNIFORM_COLOR'            
+            self.gpu_shader = gpu.shader.from_builtin(uniform_color)
 
             rfb_log().info("RenderMan Viewport Render Started.")  
 
@@ -1586,6 +1597,7 @@ class RmanRender(object):
         if self._do_prman_render_begin():
             return False        
         self.bl_scene = depsgraph.scene_eval
+        bl_view_layer = depsgraph.view_layer_eval
 
         rfb_log().debug("Parsing scene...")
         time_start = time.time()                
@@ -1602,7 +1614,7 @@ class RmanRender(object):
 
         self.create_scene(config, render_config)
         self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-        self.rman_scene.export_for_swatch_render(depsgraph, self.sg_scene)
+        self.rman_scene.export_for_swatch_render(bpy.context, depsgraph, self.sg_scene, bl_view_layer)
         self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
 
         self.rman_context.set_mode(RmanRenderContext.k_render_running | RmanRenderContext.k_swatch_rendering)
@@ -1641,6 +1653,8 @@ class RmanRender(object):
 
         self.rman_context.set_mode_append(RmanRenderContext.k_render_running)
         bl_scene = context.scene
+        depsgraph = context.evaluated_depsgraph_get()
+        bl_view_layer = depsgraph.view_layer_eval
         if self._do_prman_render_begin():
             return False              
         if export_all_frames:
@@ -1654,7 +1668,7 @@ class RmanRender(object):
                 self.create_scene(config, render_config)
                 try:
                     self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                    self.rman_scene.export_for_rib_selection(context, self.sg_scene)
+                    self.rman_scene.export_for_rib_selection(context, depsgraph, self.sg_scene, bl_view_layer)
                     self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                     rib_output = string_utils.expand_string(rib_path, 
                                                         asFilePath=True) 
@@ -1677,7 +1691,7 @@ class RmanRender(object):
             self.create_scene(config, render_config)
             try:
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_exporting)
-                self.rman_scene.export_for_rib_selection(context, self.sg_scene)
+                self.rman_scene.export_for_rib_selection(context, depsgraph, self.sg_scene, bl_view_layer)
                 self.rman_context.set_render_state(RmanRenderContext.k_render_state_rendering)
                 rib_output = string_utils.expand_string(rib_path, 
                                                     asFilePath=True) 
@@ -1752,8 +1766,7 @@ class RmanRender(object):
         self.sg_scene = None
         #self.stats_mgr.reset()
         self.rman_scene.reset()
-        self.viewport_buckets.clear()
-        self._draw_viewport_buckets = False                
+        self.viewport_buckets.clear()              
         __update_areas__()
         self.stop_render_mtx.release()
         if is_main_thread:
@@ -1813,7 +1826,7 @@ class RmanRender(object):
         if buffer is None:
             rfb_log().debug("Buffer is None")
             return
-        self.bufer_is_zero = numpy.all(buffer == 0.0)
+        self.bufer_is_zero = not buffer.any()
         if self.bufer_is_zero:
             rfb_log().debug("Buffer is all zero")
             return
@@ -1823,12 +1836,7 @@ class RmanRender(object):
         texture = gpu.types.GPUTexture((width, height), format='RGBA32F', data=pixels)
         draw_texture_2d(texture, (0, 0), self.viewport_res_x, self.viewport_res_y)          
 
-        if BLENDER_41:
-            uniform_color = 'UNIFORM_COLOR'
-        else:
-            uniform_color = '2D_UNIFORM_COLOR'
-
-        if self.do_draw_buckets():
+        if not self.is_xpu and self.do_draw_buckets():
             # draw bucket indicator
             image_num = 0
             arXMin = ctypes.c_int(0)
@@ -1869,26 +1877,21 @@ class RmanRender(object):
                     self.viewport_buckets.pop()
                 self.viewport_buckets.insert(0,[vertices, indices])
                 
-            bucket_color = get_pref('rman_viewport_bucket_color', default=RMAN_RENDERMAN_BLUE)
-
-            # draw from newest to oldest
-            shader = gpu.shader.from_builtin(uniform_color)            
-            shader.bind()
-            shader.uniform_float("color", bucket_color)                   
+            # draw from newest to oldest         
+            self.gpu_shader.bind()
+            self.gpu_shader.uniform_float("color", self.bucket_color)                   
             for v, i in (self.viewport_buckets):        
-                batch = batch_for_shader(shader, 'LINES', {"pos": v}, indices=i)                 
-                batch.draw(shader)   
+                batch = batch_for_shader(self.gpu_shader, 'LINES', {"pos": v}, indices=i)                 
+                batch.draw(self.gpu_shader)   
 
         # draw progress bar at the bottom of the viewport
         if self.do_draw_progressbar():
             progress = self.stats_mgr._progress / 100.0 
-            shader = gpu.shader.from_builtin(uniform_color)
-            shader.bind()                
-            progress_color = get_pref('rman_viewport_progress_color', default=RMAN_RENDERMAN_BLUE) 
-            shader.uniform_float("color", progress_color)                       
+            self.gpu_shader.bind()                
+            self.gpu_shader.uniform_float("color", self.progress_color)                       
             vtx = [(0, 1), (width * progress, 1)]
-            batch = batch_for_shader(shader, 'LINES', {"pos": vtx})
-            batch.draw(shader)   
+            batch = batch_for_shader(self.gpu_shader, 'LINES', {"pos": vtx})
+            batch.draw(self.gpu_shader)   
 
     def get_numchannels(self, image_num):
         dspy_plugin = self.get_blender_dspy_plugin()
@@ -2012,41 +2015,17 @@ class RmanRender(object):
                 if (dspy_num_channels == 4):
                     return buffer
                 elif dspy_num_channels > 4:
-                    buffer.shape = (height * width, dspy_num_channels)
-                    buffer = numpy.take(buffer, range(num_channels), axis=1)
-                    buffer.shape = (-1)
-                    return buffer             
+                    buffer.reshape(height * width, dspy_num_channels)[:, :num_channels].ravel()       
                 else:
                     buffer.shape = (height * width, dspy_num_channels)
                     if num_channels > dspy_num_channels:
-                        pixels = numpy.ones(width*height*(num_channels-dspy_num_channels), dtype=numpy.float32)
-                        pixels = numpy.concatenate((buffer, pixels), axis=1)
+                        padding = numpy.ones((height * width, num_channels - dspy_num_channels), dtype=numpy.float32)                                                            
+                        pixels = numpy.concatenate((buffer, padding), axis=1)
                     elif dspy_num_channels > num_channels:
-                        pixels = numpy.take(buffer, range(num_channels), axis=1)
+                        pixels = buffer[:,:num_channels]
                     else:
                         pixels = buffer
-                    pixels.shape = (-1)
-                    return pixels
-
-                    '''
-                    p_pos = 0
-                    pixels = numpy.ones(width*height*4, dtype=numpy.float32)
-                    for y in range(0, height):
-                        i = (width * y * num_channels)
-                        
-                        for x in range(0, width):
-                            j = i + (num_channels * x)
-                            if num_channels == 3:
-                                pixels[p_pos:p_pos+3] = buffer[j:j+3]
-                            elif num_channels == 2:
-                                pixels[p_pos:p_pos+2] = buffer[j:j+2]
-                            elif num_channels == 1:
-                                pixels[p_pos] = buffer[j]
-                                pixels[p_pos+1] = buffer[j]
-                                pixels[p_pos+2] = buffer[j]
-                            p_pos += 4                                
-                    return pixels
-                    '''
+                    return pixels.ravel()
             else:
                 if render and render.use_border and not render.use_crop_to_border:
                     if render_border:
@@ -2065,7 +2044,7 @@ class RmanRender(object):
                 else:
                     buffer.shape = (-1, dspy_num_channels)
                     if dspy_num_channels != num_channels:
-                        buffer = numpy.take(buffer, range(num_channels), axis=1)
+                        buffer = buffer[:,:num_channels]
                     return buffer                  
         except Exception as e:
             rfb_log().debug("Could not get buffer: %s" % str(e))

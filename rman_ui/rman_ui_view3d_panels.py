@@ -2,6 +2,7 @@ from .. import rfb_icons
 from ..rfb_utils import shadergraph_utils
 from ..rfb_utils import draw_utils
 from ..rfb_utils import prefs_utils
+from ..rfb_utils import display_utils
 from ..rfb_logger import rfb_log
 from .rman_ui_base import _RManPanelHeader
 from ..rman_render import RmanRender
@@ -73,7 +74,26 @@ class PRMAN_PT_Renderman_UI_Panel(bpy.types.Panel, _RManPanelHeader):
             rman_rerender_controls = rfb_icons.get_icon("rman_ipr_on")
             op = row.operator('renderman.start_ipr', text="Start IPR to 'it'",
                             icon_value=rman_rerender_controls.icon_id)    
-            op.render_to_it = True                            
+            op.render_to_it = True     
+            row.prop(context.scene, "rm_ipr", text="",
+                    icon=draw_utils.get_open_close_icon(context.scene.rm_render))   
+            if context.scene.rm_ipr:      
+                box = layout.box()
+                box.use_property_split = True
+                box.use_property_decorate = False
+                row = box.row(align=True)
+
+                row.prop(rm, 'blender_ipr_denoiser')
+                if rm.blender_ipr_denoiser == display_utils.RFB_DENOISER_AI:
+                    row = box.row(align=True)
+                    row.prop(rm, 'blender_ipr_aidenoiser_device')                    
+                    row = box.row(align=True)
+                    row.prop(rm, 'blender_ipr_aidenoiser_cheapFirstPass')
+                    row = box.row(align=True)
+                    row.prop(rm, 'blender_ipr_aidenoiser_minSamples')
+                    row = box.row(align=True)
+                    row.prop(rm, 'blender_ipr_aidenoiser_interval')                
+                                                  
 
             row = layout.row(align=True)
             rman_batch = rfb_icons.get_icon("rman_batch")
@@ -272,15 +292,19 @@ class RENDER_PT_renderman_live_stats(bpy.types.Panel, _RManPanelHeader):
         rr = RmanRender.get_rman_render()
         prefs = prefs_utils.get_addon_prefs()
         if prefs_utils.using_qt():
-            from ..rman_stats.operators import STATS_WINDOW
-            visible = False
-            if STATS_WINDOW:
-                visible = STATS_WINDOW.isVisible()
-            layout.separator()
-            row = layout.row()
-            row.operator("renderman.rman_open_stats")  
-            row.enabled = not visible
-            layout.prop(prefs, 'rman_roz_stats_print_level')        
+            pystatus = prefs_utils._get_pyside6_status()
+            if pystatus.found:
+                from ..rman_stats.operators import STATS_WINDOW
+                visible = False
+                if STATS_WINDOW:
+                    visible = STATS_WINDOW.isVisible()
+                layout.separator()
+                row = layout.row()
+                row.operator("renderman.rman_open_stats")  
+                row.enabled = not visible  
+            else:
+                layout.label(text="PySide not installed. See preferences.", icon="ERROR")
+            layout.prop(prefs, 'rman_roz_stats_print_level')                    
         else:    
             layout.prop(prefs, 'rman_roz_stats_print_level')    
             server_id = rr.stats_mgr.web_socket_server_id
@@ -296,25 +320,7 @@ class RENDER_PT_renderman_live_stats(bpy.types.Panel, _RManPanelHeader):
                 box.label(text='%s: %s' % (label, data))            
             if rr.rman_context.is_render_running():
                 box.prop(rm, 'roz_stats_iterations', slider=True, text='Iterations (%d / %d)' % (rr.stats_mgr._iterations, rr.stats_mgr._maxSamples))
-                box.prop(rm, 'roz_stats_progress', slider=True)            
-            '''
-            if rr.stats_mgr.web_socket_enabled:
-                if rr.stats_mgr.is_connected():
-                    for label in rr.stats_mgr.stats_to_draw:
-                        data = rr.stats_mgr.render_live_stats[label]        
-                        box.label(text='%s: %s' % (label, data))        
-                    if rr.rman_context.is_render_running():
-                        box.prop(rm, 'roz_stats_iterations', slider=True, text='Iterations (%d / %d)' % (rr.stats_mgr._iterations, rr.stats_mgr._maxSamples))
-                        box.prop(rm, 'roz_stats_progress', slider=True)
-                
-                    prefs = prefs_utils.get_addon_prefs()
-                    layout.prop(prefs, 'rman_roz_stats_print_level')
-                else:
-                    box.label(text='(not connected)')
-                    layout.operator('renderman.attach_stats_render')
-            else:
-                box.label(text='(live stats disabled)')                        
-            '''
+                box.prop(rm, 'roz_stats_progress', slider=True)
  
 classes = [
     PRMAN_PT_Renderman_UI_Panel,

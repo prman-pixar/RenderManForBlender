@@ -325,33 +325,6 @@ class RendermanLightSettings(bpy.types.PropertyGroup):
         update=update_vis,
         default=True)
 
-
-    mute: BoolProperty(
-        name="Mute",
-        description="Turn off this light",
-        default=False)
-
-    def update_solo(self, context):
-        light = self.id_data
-        scene = context.scene
-
-        # if the scene solo is on already find the old one and turn off
-        scene.renderman.solo_light = self.solo
-        if self.solo:
-            if scene.renderman.solo_light:
-                for ob in scene.objects:
-                    if shadergraph_utils.is_rman_light(ob, include_light_filters=False):
-                        rm = shadergraph_utils.get_rman_light_properties_group(ob)
-                        if rm != self and rm.solo:
-                            rm.solo = False
-                            break
-
-    solo: BoolProperty(
-        name="Solo",
-        update=update_solo,
-        description="Turn on only this light",
-        default=False)
-
     renderman_lock_light_type: BoolProperty(
         name="Lock Type",
         default=False,

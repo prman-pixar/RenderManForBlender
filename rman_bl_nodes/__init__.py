@@ -823,6 +823,9 @@ def register_rman_nodes():
                     rfb_log().debug("\t    Parsing: %s" % filename)
                     node_desc = RfbNodeDesc(FilePath(root).join(FilePath(filename)))
 
+                    if node_desc.node_type not in __RMAN_NODES__:
+                        continue
+
                     # apply any overrides
                     rman_config.apply_args_overrides(filename, node_desc)
 

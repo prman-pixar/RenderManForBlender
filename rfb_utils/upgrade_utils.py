@@ -334,6 +334,20 @@ def upgrade_270_0(scene):
                         val = val.replace('<udim>', '<UDIM>')
                         setattr(n, prop_name, val)
 
+def upgrade_280(scene):
+    '''
+    In 28.0, the Optix denoiser was removed. Scenes that had Optix
+    selected for blender_denoiser or blender_ipr_denoiser now point
+    to a value that no longer exists. Reset those to 0.
+    '''
+    rm = scene.renderman
+    for prop_name in ['blender_denoiser', 'blender_ipr_denoiser']:
+        if isinstance(getattr(rm, prop_name), bool):
+            continue
+        elif getattr(rm, prop_name) not in ['0', '1']:
+            rfb_log().debug('Optix denoiser removed, disabling denoiser')
+            setattr(rm, prop_name, 0)
+
 __RMAN_SCENE_UPGRADE_FUNCTIONS__ = OrderedDict()
     
 __RMAN_SCENE_UPGRADE_FUNCTIONS__['24.2'] = upgrade_242
@@ -344,6 +358,7 @@ __RMAN_SCENE_UPGRADE_FUNCTIONS__['26.0.0'] = upgrade_260_0
 __RMAN_SCENE_UPGRADE_FUNCTIONS__['26.1.0'] = upgrade_261_0
 __RMAN_SCENE_UPGRADE_FUNCTIONS__['26.2.1'] = upgrade_262_1
 __RMAN_SCENE_UPGRADE_FUNCTIONS__['27.0.1'] = upgrade_270_0
+__RMAN_SCENE_UPGRADE_FUNCTIONS__['28.0'] = upgrade_280
 
 def upgrade_scene(bl_scene):
     global __RMAN_SCENE_UPGRADE_FUNCTIONS__

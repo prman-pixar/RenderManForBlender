@@ -2,7 +2,10 @@ from .prefs_utils import get_pref
 from ..rfb_logger import rfb_log
 from .. import rfb_logger
 from .. import rman_constants
-from ..rman_constants import RFB_ADDON_PATH, RFB_PLATFORM
+from ..rman_constants import (
+    RFB_ADDON_PATH, 
+    RFB_PLATFORM, 
+    BLENDER_DATA_DIR)
 import os
 import bpy
 import json
@@ -121,25 +124,7 @@ class RmanEnvConfig(object):
             os.environ.pop(k)
 
     def copyenv(self):
-        return os.environ.copy()
-    
-    def set_qn_env_vars(self, bl_scene):
-        rm = bl_scene.renderman
-        diff_spec_only = not rm.blender_ipr_aidenoiser_cheapFirstPass
-        self.setenv('RMAN_QN_DIFFSPEC_ONLY', str(diff_spec_only))
-        self.setenv('RMAN_QN_MIN_SAMPLES', str(rm.blender_ipr_aidenoiser_minSamples))
-        self.setenv('RMAN_QN_INTERVAL', str(rm.blender_ipr_aidenoiser_interval))
-
-    def set_qn_dspy(self, dspy, immediate_close=True):
-        ext = '.so'
-        if RFB_PLATFORM == "windows":
-                ext = '.dll'
-        d = os.path.join(self.rmantree, 'lib', 'plugins', 'd_%s%s' % (dspy, ext))
-        self.setenv('RMAN_QN_DISPLAY', d)
-        if immediate_close:
-            self.setenv('RMAN_QN_IMMEDIATE_CLOSE', '1')
-        else:
-            self.unsetenv('RMAN_QN_IMMEDIATE_CLOSE')       
+        return os.environ.copy()    
 
     def get_qn_dspy(self, dspy, immediate_close=True):
         ext = '.so'
@@ -218,9 +203,9 @@ class RmanEnvConfig(object):
         python_vers = 'python%s' % rman_constants.BLENDER_PYTHON_VERSION
         rfb_log().debug("Blender Python Version: %s" % rman_constants.BLENDER_PYTHON_VERSION)
         if platform.system() == 'Windows':
-            rman_packages = os.path.join(self.rmantree, 'lib', python_vers, 'Lib', 'site-packages')
+            rman_packages = os.path.join(self.rmantree, 'lib', python_vers, 'Lib', 'site-packages-rman')
         else:
-            rman_packages = os.path.join(self.rmantree, 'lib', python_vers, 'site-packages')
+            rman_packages = os.path.join(self.rmantree, 'lib', python_vers, 'site-packages-rman')
         if not os.path.exists(rman_packages):
             return False
         
@@ -242,6 +227,7 @@ class RmanEnvConfig(object):
             if platform.system() == "Linux":
                 sys.path.append(os.path.join(os.environ['HOME'], '.local', 'lib', python_vers, 'site-packages'))
             elif platform.system() == "Darwin":
+                sys.path.append(os.path.join(os.environ['HOME'], '.local', 'lib', python_vers, 'site-packages'))
                 sys.path.append(os.path.join(os.environ['HOME'], 'Library', 'Python', '%s' % rman_constants.BLENDER_PYTHON_VERSION, 'lib', 'site-packages'))
             elif platform.system() == 'Windows':
                 sys.path.append(os.path.join(os.environ['APPDATA'], 'Python', 'Python%s%s' % (rman_constants.BLENDER_PYTHON_VERSION_MAJOR, rman_constants.BLENDER_PYTHON_VERSION_MINOR), 'site-packages'))
@@ -315,8 +301,8 @@ class RmanEnvConfig(object):
             self.rman_tractor_path = os.path.join(tractor_dir, 'bin', 'tractor-spool')
 
     def get_blender_ocio_config(self):
-        # return rman's version filmic-blender OCIO config
-        ocioconfig = os.path.join(self.rmantree, 'lib', 'ocio', 'filmic-blender', 'config.ocio')
+        # return rman's version AgX OCIO config
+        ocioconfig = os.path.join(self.rmantree, 'lib', 'ocio', 'AgX', 'config.ocio')
 
         return ocioconfig            
 
@@ -324,7 +310,12 @@ class RmanEnvConfig(object):
         # make sure we set OCIO env var
         # so that "it" will also get the correct configuration
         path = self.getenv('OCIO', '')
+        path_to_blender_ocio = os.path.join(BLENDER_DATA_DIR, "datafiles", "colormanagement", "config.ocio")
         if path == '':
+            self.setenv('OCIO', self.get_blender_ocio_config())
+        elif path == path_to_blender_ocio:
+            # starting with blender 5.2, OCIO is now set by default to Blender's ocio config
+            # for now, fallback to our AgX config
             self.setenv('OCIO', self.get_blender_ocio_config())
 
     def _set_rms_script_path(self):

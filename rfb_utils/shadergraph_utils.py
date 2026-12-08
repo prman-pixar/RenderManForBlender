@@ -35,6 +35,10 @@ class RmanConvertNode:
             return False
         return (self.node_type == other.node_type and self.from_node == other.from_node and self.from_socket == other.from_socket and self.to_node == other.to_node and self.to_socket == other.to_socket)
     
+    def __hash__(self):                                                                                                                                              
+        return hash((self.node_type, id(self.from_node), id(self.from_socket),                                   
+                    id(self.to_node), id(self.to_socket)))    
+    
 def find_blimage_nodes(nt):
     '''
     Find all selected Blender/Cycles image nodes in a given node tree.
@@ -56,37 +60,6 @@ def find_blimage_nodes(nt):
 
 def is_renderman_nodetree(material):
     return find_node(material, 'RendermanOutputNode')
-
-def find_rman_output_node(nt):
-    nodetype = 'RendermanOutputNode'
-    ntree = None
-            
-    for mat in bpy.data.materials:
-        if mat.node_tree is None:
-            continue
-        if mat.node_tree == nt:
-            ntree = mat.node_tree
-            break
-
-        for node in mat.node_tree.nodes:
-            # check if the node belongs to a group node
-            node_tree = getattr(node, 'node_tree', None)
-            if node_tree is None:
-                continue            
-            if node_tree == nt:
-                ntree = mat.node_tree    
-
-    if ntree is None:
-        return None
-
-    for node in ntree.nodes:
-        if getattr(node, "bl_idname", None) == nodetype:
-            if getattr(node, "is_active_output", True):
-                return node
-            if not active_output_node:
-                active_output_node = node
-    return active_output_node    
-
 
 def is_mesh_light(ob):
     '''Checks to see if ob is a RenderMan mesh light
@@ -168,13 +141,6 @@ def get_light_node(ob, include_light_filters=True):
                 return ob.data.renderman.get_light_node()
     else:
         return is_mesh_light(ob)
-
-def socket_node_input(nt, socket):
-    return next((l.from_node for l in nt.links if l.to_socket == socket), None)
-
-def socket_socket_input(nt, socket):
-    return next((l.from_socket for l in nt.links if l.to_socket == socket and socket.is_linked),
-                None)
 
 def get_socket_name(node, socket):
     if type(socket) == dict:
@@ -376,13 +342,6 @@ def do_convert_socket(from_socket, to_socket):
     return (is_socket_float_type(from_socket) and is_socket_float3_type(to_socket)) or \
         (is_socket_float3_type(from_socket) and is_socket_float_type(to_socket))
 
-def find_node_input(node, name):
-    for input in node.inputs:
-        if input.name == name:
-            return input
-
-    return None
-
 def find_solo_node(nt):
     '''
     Given a node tree, find the node that has "solo_node" set to True. We return
@@ -408,17 +367,7 @@ def find_solo_node(nt):
 
 def find_node(material, nodetype):
     if material and material.node_tree:
-        ntree = material.node_tree
-
-        active_output_node = None
-        for node in ntree.nodes:
-            if getattr(node, "bl_idname", None) == nodetype:
-                if getattr(node, "is_active_output", True):
-                    return node
-                if not active_output_node:
-                    active_output_node = node
-        return active_output_node
-
+        return find_node_from_nodetree(material.node_tree, nodetype)
     return None
 
 def find_node_from_nodetree(ntree, nodetype):
@@ -492,6 +441,7 @@ def gather_nodes(node, for_solo_node=False):
     '''
 
     nodes = []
+    seen = set()
     for socket in node.inputs:
         if socket.is_linked:
             link = socket.links[0]
@@ -509,7 +459,8 @@ def gather_nodes(node, for_solo_node=False):
                 # translate_node_group method
                 from_node = get_group_node(from_node)
             for sub_node in gather_nodes(from_node, for_solo_node=for_solo_node):
-                if sub_node not in nodes:
+                if sub_node not in seen:
+                    seen.add(sub_node)
                     nodes.append(sub_node)
 
             
@@ -532,11 +483,13 @@ def gather_nodes(node, for_solo_node=False):
             # either PxrToFloat3 or PxrToFloat conversion nodes         
             if is_socket_float_type(link.from_socket) and is_socket_float3_type(socket):
                 convert_node = RmanConvertNode('PxrToFloat3', link.from_node, link.from_socket, link.to_node, link.to_socket)
-                if convert_node not in nodes:
+                if convert_node not in seen:
+                    seen.add(convert_node)
                     nodes.append(convert_node)
             elif is_socket_float3_type(link.from_socket) and is_socket_float_type(socket):
                 convert_node = RmanConvertNode('PxrToFloat', link.from_node, link.from_socket, link.to_node, link.to_socket)
-                if convert_node not in nodes:
+                if convert_node not in seen:
+                    seen.add(convert_node)
                     nodes.append(convert_node)
 
     if hasattr(node, 'renderman_node_type') and node.renderman_node_type != 'output':
@@ -674,6 +627,9 @@ def get_all_shading_nodes(scene=None):
 
     for mat in bpy.data.materials:
         if not mat.use_nodes:
+            continue
+
+        if mat.node_tree is None:
             continue
 
         for n in mat.node_tree.nodes:
@@ -878,6 +834,17 @@ def find_integrator_node(world):
 
     return None
 
+def _find_filter_nodes(world, output_node_type):
+    nodes = []                                                                                                                                                   
+    if not world.use_nodes:                                                                                
+        return nodes                                                                                                                                             
+    output = find_node(world, output_node_type)                                                            
+    if output:                                                                                                                                                   
+        for i, socket in enumerate(output.inputs):                                                         
+            if socket.is_linked:                                                                                                                                 
+                nodes.append(socket.links[0].from_node)
+    return nodes   
+
 def find_displayfilter_nodes(world):
     '''Find and return all display filter nodes from the world nodetree
 
@@ -887,18 +854,7 @@ def find_displayfilter_nodes(world):
     Returns:
         (list) - list of display filter nodes
     '''  
-    df_nodes = []      
-    if not world.use_nodes:
-        return df_nodes 
-
-    output = find_node(world, 'RendermanDisplayfiltersOutputNode')
-    if output:
-        for i, socket in enumerate(output.inputs):
-            if socket.is_linked:
-                bl_df_node = socket.links[0].from_node
-                df_nodes.append(bl_df_node)   
-
-    return df_nodes      
+    return _find_filter_nodes(world, 'RendermanDisplayfiltersOutputNode')
 
 def find_samplefilter_nodes(world):
     '''Find and return all sample filter nodes from the world nodetree
@@ -909,18 +865,7 @@ def find_samplefilter_nodes(world):
     Returns:
         (list) - list of sample filter nodes
     '''    
-    sf_nodes = []
-    if not world.use_nodes:
-        return sf_nodes 
-
-    output = find_node(world, 'RendermanSamplefiltersOutputNode')
-    if output:
-        for i, socket in enumerate(output.inputs):
-            if socket.is_linked:
-                bl_sf_node = socket.links[0].from_node
-                sf_nodes.append(bl_sf_node)   
-
-    return sf_nodes
+    return _find_filter_nodes(world, 'RendermanSamplefiltersOutputNode')
 
 def find_projection_node(camera):
     '''Find the projection node, if any
@@ -946,30 +891,10 @@ def find_projection_node(camera):
     return projection_node       
 
 def find_all_stylized_filters(world):
-    nodes = list()
-    output = find_node(world, 'RendermanDisplayfiltersOutputNode')
-    if not output:
-        return nodes   
-
-    for i, socket in enumerate(output.inputs):
-        if socket.is_linked:
-            link = socket.links[0]
-            node = link.from_node    
-            if node.bl_label in RMAN_STYLIZED_FILTERS+RMAN_STYLIZED_XPU_FILTERS:
-                nodes.append(node)
-
-    output = find_node(world, 'RendermanSamplefiltersOutputNode')
-    if not output:
-        return nodes   
-
-    for i, socket in enumerate(output.inputs):
-        if socket.is_linked:
-            link = socket.links[0]
-            node = link.from_node    
-            if node.bl_label in RMAN_STYLIZED_FILTERS+RMAN_STYLIZED_XPU_FILTERS:
-                nodes.append(node)                
-
-    return nodes
+    stylized = RMAN_STYLIZED_FILTERS + RMAN_STYLIZED_XPU_FILTERS                                                                                                 
+    nodes = [n for n in find_displayfilter_nodes(world) if n.bl_label in stylized]                                                                               
+    nodes += [n for n in find_samplefilter_nodes(world) if n.bl_label in stylized]                                                                               
+    return nodes      
                           
 def has_stylized_pattern_node(ob, node=None):
     prop_name = ''
@@ -1004,13 +929,32 @@ def has_stylized_pattern_node(ob, node=None):
                         to_socket = node.inputs[nm]                    
                         from_node = to_socket.links[0].from_node
                         if from_node.bl_label in RMAN_STYLIZED_PATTERNS:
-                            return from_node                                                     
+                            return from_node 
+                        elif from_node.bl_idname == 'ShaderNodeGroup':
+                            ng = from_node.node_tree
+                            group_output = next((n for n in ng.nodes if n.bl_idname == 'NodeGroupOutput'),
+                                    None)
+                            if group_output:
+                                for o in group_output.inputs:
+                                    if o.is_linked:
+                                        if o.links[0].from_node.bl_label in RMAN_STYLIZED_PATTERNS:
+                                            return o.links[0].from_node
+                                                                            
 
-            elif node.inputs[prop_name].is_linked: 
+            elif prop_name in node.inputs and node.inputs[prop_name].is_linked: 
                 to_socket = node.inputs[prop_name]                    
                 from_node = to_socket.links[0].from_node
                 if from_node.bl_label in RMAN_STYLIZED_PATTERNS:
-                    return from_node        
+                    return from_node  
+                elif from_node.bl_idname == 'ShaderNodeGroup':
+                    ng = from_node.node_tree
+                    group_output = next((n for n in ng.nodes if n.bl_idname == 'NodeGroupOutput'),
+                            None)
+                    if group_output:
+                        for o in group_output.inputs:
+                            if o.is_linked:
+                                if o.links[0].from_node.bl_label in RMAN_STYLIZED_PATTERNS:
+                                    return o.links[0].from_node
 
     return False
 
@@ -1239,10 +1183,9 @@ def _convert_grease_pencil_fill_checker(mat, nt, output):
     nt.links.new(checker.outputs[0], bxdf.inputs[0])
     nt.links.new(mix.outputs[0], bxdf.inputs[1])
 
-def convert_grease_pencil_mat(mat, nt, output):
+def convert_grease_pencil_mat(mat, gp_mat, nt, output):
     from .. import rman_bl_nodes
 
-    gp_mat = mat.grease_pencil
     if gp_mat.show_stroke:
         stroke_style = gp_mat.stroke_style
         if stroke_style == 'TEXTURE':

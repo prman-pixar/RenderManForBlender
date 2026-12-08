@@ -5,6 +5,7 @@ from bpy.app.handlers import persistent
 import bpy
 import os
 import re
+import unicodedata
 
 PAD_FMT = ['%d', '%01d', '%02d', '%03d', '%04d']
 __SCENE_STRING_CONVERTER__ = None
@@ -189,11 +190,14 @@ def get_unique_group_name(group_node):
             break    
     return group_node_name
 
-def get_disgust_filename():
+def get_disgust_filename(bl_scene=None, view_layer=None):
     bl_scene_file = bpy.data.filepath
     bl_filename = None
     if bl_scene_file != '':
-        bl_filename = os.path.splitext(bl_scene_file)[0] + '.debug.py'    
+        if bl_scene == None or view_layer == None:
+            bl_filename = os.path.splitext(bl_scene_file)[0] + '.debug.py'    
+        else:
+            bl_filename = os.path.splitext(bl_scene_file)[0] + '.' + bl_scene + '.' + view_layer + '.debug.py'
     return bl_filename
 
 @persistent
@@ -291,8 +295,10 @@ def getattr_recursive(ptr, attrstring):
 
 def sanitize_node_name(node):
     global NODE_NAME_REGEXP
-    return re.sub(NODE_NAME_REGEXP, '_', node)
+    subst = re.sub(NODE_NAME_REGEXP, '_', node)
+    return unicodedata.normalize('NFKD', subst).encode('ascii', 'ignore').decode('ascii')
 
 def sanitize_attr_name(s):
     global ATTR_NAME_REGEXP
-    return re.sub(ATTR_NAME_REGEXP, '_', s)
+    subst =  re.sub(ATTR_NAME_REGEXP, '_', s)
+    return unicodedata.normalize('NFKD', subst).encode('ascii', 'ignore').decode('ascii')
