@@ -89,7 +89,6 @@ class RmanEnvConfig(object):
         self.is_ncr_license = False
         self.is_valid_license = False
         self.license_info = None
-        self.has_xpu_license = False
         self.has_stylized_license = False
         self.has_rps_license = False
         self.has_license_expired = False
@@ -344,7 +343,6 @@ class RmanEnvConfig(object):
             self.is_valid_license = True
             self.has_stylized_license = True
             self.has_rps_license = True
-            self.has_xpu_license = True
         else:
             self.license_info = rman_license_info.get_license_info(self.rmantree)
             self.is_ncr_license = self.license_info.is_ncr_license
@@ -353,8 +351,6 @@ class RmanEnvConfig(object):
                 self.feature_version = '%d.0' % self.build_info._version_major
                 status = self.license_info.is_feature_available(feature_name='RPS-Stylized')
                 self.has_stylized_license = status.found
-                status = self.license_info.is_feature_available(feature_name='RPS-XPU')
-                self.has_xpu_license =  status.found    
                 status = self.license_info.is_feature_available(feature_name='RPS')
                 self.has_rps_license =  status.found    
                 if status.found:

@@ -36,15 +36,9 @@
             "update_function_name": "update_render_variant",
             "update_function": "def update_render_variant(self, context):\n    from ..rfb_utils import render_utils\n    render_utils.restart_viewport(context)",
             "conditionalLockOps": {
-                "conditionalVis1Path": "has_xpu_license",
-                "conditionalVis2Op": "notEqualTo",
-                "conditionalVis1Value": "1",
-                "conditionalVisOp": "and",
-                "conditionalVis1Op": "equalTo",
-                "conditionalVisLeft": "conditionalVis1",
-                "conditionalVisRight": "conditionalVis2",
-                "conditionalVis2Path": "current_platform",
-                "conditionalVis2Value": "macOS"     
+                "conditionalVisOp": "notEqualTo",
+                "conditionalVisPath": "current_platform",
+                "conditionalVisValue": "macOS"
             }              
         },                    
         {
