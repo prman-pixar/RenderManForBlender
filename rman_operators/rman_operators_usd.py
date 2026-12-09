@@ -3,7 +3,7 @@ import os
 import math
 import mathutils
 
-from bpy.props import StringProperty, BoolProperty, FloatProperty
+from bpy.props import StringProperty, BoolProperty, FloatProperty, EnumProperty
 from ..rfb_utils import register_utils
 from ..rfb_logger import rfb_log
 from ..rfb_utils.property_utils import __GAINS_TO_ENABLE__, __LOBES_ENABLE_PARAMS__
@@ -1304,11 +1304,58 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
         default=True
     )
 
+    convert_orientation: BoolProperty(
+        name = "Convert Orientation",
+        description="Convert orientation axis to a different convention to match other applications ",
+        default=False
+    )
+
+    export_global_forward_selection: EnumProperty(
+        name="Forward Axis",
+        default='NEGATIVE_Z',
+        items=(
+            ('X', 'X', ''),
+            ('Y', 'Y', ''), 
+            ('Z', 'Z', ''), 
+            ('NEGATIVE_X', '-X', ''),
+            ('NEGATIVE_Y', '-Y', ''),
+            ('NEGATIVE_Z', '-Z', '')
+        ),
+        description="Negative Z Axis"
+    )
+    export_global_up_selection: EnumProperty(
+        name="Up Axis",
+        default='Y',
+        items=(
+            ('X', 'X', ''),
+            ('Y', 'Y', ''), 
+            ('Z', 'Z', ''), 
+            ('NEGATIVE_X', '-X', ''),
+            ('NEGATIVE_Y', '-Y', ''),
+            ('NEGATIVE_Z', '-Z', '')
+        ),
+        description="Positive Y Axis"
+    )    
+
     def invoke(self, context, event):
         if not self.filepath:
             self.filepath = "untitled.usda"
         context.window_manager.fileselect_add(self)
-        return {'RUNNING_MODAL'}
+        return {'RUNNING_MODAL'}   
+
+    def draw(self, context):
+        layout = self.layout
+        box = layout.box()
+        col = box.column(align=False)
+        col.prop(self, "export_materials")
+        col.prop(self, "export_lights")
+        col.prop(self, "export_bindings")
+        col.prop(self, "export_geometry")
+        if self.export_geometry:
+            col.prop(self, "convert_orientation")
+            if self.convert_orientation:    
+                col.prop(self, "export_global_forward_selection")
+                col.prop(self, "export_global_up_selection")
 
     def execute(self, context):
         if not self.filepath:
@@ -1323,6 +1370,9 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
                 export_kwargs = {
                     'filepath': self.filepath,
                     'export_materials': False,
+                    'convert_orientation': self.convert_orientation,
+                    'export_global_forward_selection': self.export_global_forward_selection,
+                    'export_global_up_selection': self.export_global_up_selection
                 }
                 if self.export_lights:
                     export_kwargs['export_lights'] = False
@@ -1338,7 +1388,8 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
             export_materials=self.export_materials,
             export_lights=self.export_lights,
             export_bindings=self.export_bindings,
-            append=self.export_geometry
+            append=self.export_geometry,
+            convert_orientation=self.convert_orientation
         )
 
         if result['error']:
@@ -1356,7 +1407,7 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
         return {'FINISHED'}
 
 
-def export_usd_assets(filepath, context, export_materials=True, export_lights=True, export_bindings=True, append=False):
+def export_usd_assets(filepath, context, export_materials=True, export_lights=True, export_bindings=True, append=False, convert_orientation=False):
     """Export RenderMan materials and lights to a USD file.
 
     Args:
@@ -1429,7 +1480,7 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
                 continue
 
             light_prim_path = f'{lights_path}/{_sanitize_name(obj.name)}'
-            success = export_light_to_usd(stage, obj, light_prim_path)
+            success = export_light_to_usd(stage, obj, light_prim_path, convert_orientation=convert_orientation)
             if success:
                 result['lights_exported'] += 1
 
@@ -1693,7 +1744,7 @@ def _get_sdf_type_for_socket(socket):
         return Sdf.ValueTypeNames.Token
 
 
-def export_light_to_usd(stage, light_obj, light_path):
+def export_light_to_usd(stage, light_obj, light_path, convert_orientation=False):
     """Export a RenderMan light to the USD stage.
 
     Args:
@@ -1740,7 +1791,7 @@ def export_light_to_usd(stage, light_obj, light_path):
     _set_standard_light_attrs(light_obj, light_prim, light_node)
 
     # Set transform
-    _set_usd_transform(light_prim.GetPrim(), light_obj.matrix_world)
+    _set_usd_transform(light_prim.GetPrim(), light_obj.matrix_world, convert_orientation=convert_orientation)
 
     return True
 
@@ -1802,7 +1853,7 @@ def _set_standard_light_attrs(ob, light_prim, light_node):
         light_prim.CreateAngleAttr(float(getattr(light_node, 'angleExtent', 0.53)))
 
 
-def _set_usd_transform(prim, bl_matrix):
+def _set_usd_transform(prim, bl_matrix, convert_orientation=False):
     """Set the USD transform on a prim from a Blender matrix_world.
 
     Args:
@@ -1820,6 +1871,9 @@ def _set_usd_transform(prim, bl_matrix):
         m[0][2], m[1][2], m[2][2], m[3][2],
         m[0][3], m[1][3], m[2][3], m[3][3],
     )
+    if convert_orientation:
+        z_to_y = Gf.Matrix4d().SetRotate(Gf.Rotation(Gf.Vec3d.XAxis(), 90))
+        usd_matrix = usd_matrix * z_to_y
     xform_op.Set(usd_matrix)
 
 
