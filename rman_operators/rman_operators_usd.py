@@ -3,8 +3,9 @@ import os
 import math
 import mathutils
 
-from bpy.props import StringProperty, BoolProperty, FloatProperty, EnumProperty
+from bpy.props import StringProperty, BoolProperty, FloatProperty, EnumProperty, IntProperty
 from ..rfb_utils import register_utils
+from ..rfb_utils import string_utils
 from ..rfb_logger import rfb_log
 from ..rfb_utils.property_utils import __GAINS_TO_ENABLE__, __LOBES_ENABLE_PARAMS__
 from pxr import Usd, UsdShade, UsdGeom, UsdLux, Sdf
@@ -822,9 +823,9 @@ USD_LIGHT_PARAM_MAP = {
     'texture:file': 'lightColorMap',
     'texture:format': 'colorMapType',
     # RectLight / SphereLight specific
-    'width': 'width',
-    'height': 'height',
-    'radius': 'radius',
+    #'width': 'width',
+    #'height': 'height',
+    #'radius': 'radius',
     # DistantLight specific
     'angle': 'angleExtent',
 }
@@ -1337,6 +1338,25 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
         description="Positive Y Axis"
     )    
 
+    selected_objects_only: BoolProperty(
+        name="Selected Objects Only",
+        description="Only export selected objects. Unselected parents of selected objects are exported as empty transform",
+        default=False
+    )
+
+    export_animation: BoolProperty(
+        name="Animation",
+        description="Export all frames in the render frame range, rather than only the current frame",
+        default=False
+    )
+
+    incremental_frames: IntProperty(
+        name="Incremental Save",
+        description="Incrementally save after the specified number of frames to reduce peak memory usage. Incremental saves can result in longer export times and potential issues with some file synchronization services. Zero disables incremental save",
+        default = 0,
+        min=0
+    )
+
     def invoke(self, context, event):
         if not self.filepath:
             self.filepath = "untitled.usda"
@@ -1356,6 +1376,10 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
             if self.convert_orientation:    
                 col.prop(self, "export_global_forward_selection")
                 col.prop(self, "export_global_up_selection")
+        col.prop(self, "selected_objects_only")
+        col.prop(self, "export_animation")
+        if self.export_animation:
+            col.prop(self, "incremental_frames")
 
     def execute(self, context):
         if not self.filepath:
@@ -1372,7 +1396,10 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
                     'export_materials': False,
                     'convert_orientation': self.convert_orientation,
                     'export_global_forward_selection': self.export_global_forward_selection,
-                    'export_global_up_selection': self.export_global_up_selection
+                    'export_global_up_selection': self.export_global_up_selection,
+                    'selected_objects_only': self.selected_objects_only,
+                    'export_animation': self.export_animation,
+                    'incremental_frames': self.incremental_frames
                 }
                 if self.export_lights:
                     export_kwargs['export_lights'] = False
@@ -1389,7 +1416,8 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
             export_lights=self.export_lights,
             export_bindings=self.export_bindings,
             append=self.export_geometry,
-            convert_orientation=self.convert_orientation
+            convert_orientation=self.convert_orientation,
+            selected_objects_only=self.selected_objects_only
         )
 
         if result['error']:
@@ -1407,7 +1435,9 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
         return {'FINISHED'}
 
 
-def export_usd_assets(filepath, context, export_materials=True, export_lights=True, export_bindings=True, append=False, convert_orientation=False):
+def export_usd_assets(filepath, context, export_materials=True, export_lights=True, export_bindings=True, 
+                      append=False, convert_orientation=False,
+                      selected_objects_only=False):
     """Export RenderMan materials and lights to a USD file.
 
     Args:
@@ -1417,6 +1447,8 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
         export_lights: Whether to export lights
         export_bindings: Whether to write material bindings
         append: If True, open existing file and append; if False, create new
+        convert_orientation: Whether we need to convert the orientation (ex: Z-up to Y-up)
+        selected_objects_only: Whether to export only selected objects
 
     Returns:
         dict with keys: materials_exported, lights_exported, error
@@ -1469,6 +1501,9 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
         for obj in bpy.data.objects:
             if obj.type != 'LIGHT':
                 continue
+            if selected_objects_only and not obj.selected_get():
+                continue
+
             light_data = obj.data
             if not hasattr(light_data, 'renderman'):
                 continue
@@ -1787,8 +1822,8 @@ def export_light_to_usd(stage, light_obj, light_path, convert_orientation=False)
     if not light_node:
         return False
 
-    # Set standard UsdLux attributes via the typed API
-    _set_standard_light_attrs(light_obj, light_prim, light_node)
+    # Set light attributes via the typed API
+    _set_light_attrs(light_obj, light_prim, light_node)
 
     # Set transform
     _set_usd_transform(light_prim.GetPrim(), light_obj.matrix_world, convert_orientation=convert_orientation)
@@ -1796,11 +1831,8 @@ def export_light_to_usd(stage, light_obj, light_path, convert_orientation=False)
     return True
 
 
-def _set_standard_light_attrs(ob, light_prim, light_node):
-    """Set standard UsdLux attributes on a light prim from a RenderMan light node.
-
-    Only writes standard UsdLux attributes that Houdini/Solaris and other DCC
-    tools understand. RenderMan-specific parameters are not exported.
+def _set_light_attrs(ob, light_prim, light_node):
+    """Set attributes on a light prim from a RenderMan light node.
 
     Args:
         light_prim: UsdLux light (e.g. UsdLux.DomeLight)
@@ -1809,49 +1841,79 @@ def _set_standard_light_attrs(ob, light_prim, light_node):
     from ..rfb_utils.property_utils import BlPropInfo
     from ..rfb_utils import texture_utils
 
-    # Standard UsdLux attributes mapped from RenderMan property names
-    # Format: (rman_prop_name, usd_setter_method_or_attr_name)
-    if hasattr(light_node, 'intensity'):
-        light_prim.CreateIntensityAttr(float(getattr(light_node, 'intensity', 1.0)))
-    if hasattr(light_node, 'exposure'):
-        light_prim.CreateExposureAttr(float(getattr(light_node, 'exposure', 0.0)))
-    if hasattr(light_node, 'lightColor'):
-        color = getattr(light_node, 'lightColor', (1, 1, 1))
-        light_prim.CreateColorAttr(Gf.Vec3f(color[0], color[1], color[2]))
-    if hasattr(light_node, 'enableTemperature'):
-        light_prim.CreateEnableColorTemperatureAttr(bool(getattr(light_node, 'enableTemperature', False)))
-    if hasattr(light_node, 'colorTemperature'):
-        light_prim.CreateColorTemperatureAttr(float(getattr(light_node, 'colorTemperature', 6500)))
-    if hasattr(light_node, 'diffuse'):
-        light_prim.CreateDiffuseAttr(float(getattr(light_node, 'diffuse', 1.0)))
-    if hasattr(light_node, 'specular'):
-        light_prim.CreateSpecularAttr(float(getattr(light_node, 'specular', 1.0)))
-    if hasattr(light_node, 'areaNormalize'):
-        try:
-            light_prim.CreateNormalizeAttr(bool(getattr(light_node, 'areaNormalize', False)))
-        except:
-            pass
+    for prop_name, meta in light_node.prop_meta.items():
+        bl_prop_info = BlPropInfo(light_node, prop_name, meta)
 
-    # Texture file for dome lights
-    if hasattr(light_node, 'lightColorMap'):
-        tex_path = getattr(light_node, 'lightColorMap', '')
-        if tex_path:
-            tx_val = texture_utils.get_txmanager().get_output_tex_from_path(light_node, "lightColorMap", tex_path, ob=ob)
-            tex_path = tx_val if tx_val != '' else tex_path
-            light_prim.GetPrim().CreateAttribute(
-                'inputs:texture:file', Sdf.ValueTypeNames.Asset
-            ).Set(Sdf.AssetPath(str(tex_path)))
+        if not bl_prop_info.do_export:
+            continue
 
-    # Geometry-specific attributes
-    if hasattr(light_node, 'width') and hasattr(light_prim, 'CreateWidthAttr'):
-        light_prim.CreateWidthAttr(float(getattr(light_node, 'width', 1.0)))
-    if hasattr(light_node, 'height') and hasattr(light_prim, 'CreateHeightAttr'):
-        light_prim.CreateHeightAttr(float(getattr(light_node, 'height', 1.0)))
-    if hasattr(light_node, 'radius') and hasattr(light_prim, 'CreateRadiusAttr'):
-        light_prim.CreateRadiusAttr(float(getattr(light_node, 'radius', 0.5)))
-    if hasattr(light_node, 'angleExtent') and hasattr(light_prim, 'CreateAngleAttr'):
-        light_prim.CreateAngleAttr(float(getattr(light_node, 'angleExtent', 0.53)))
+        prop = bl_prop_info.prop
+        param_widget = bl_prop_info.widget
+        param_name = bl_prop_info.renderman_name 
+        param_type = bl_prop_info.renderman_type    
 
+        if param_name == 'intensity':
+            light_prim.CreateIntensityAttr(float(getattr(light_node, 'intensity', 1.0)))
+        elif param_name == 'exposure':
+            light_prim.CreateExposureAttr(float(getattr(light_node, 'exposure', 0.0)))
+        elif param_name == 'lightColor':
+            color = getattr(light_node, 'lightColor', (1, 1, 1))
+            light_prim.CreateColorAttr(Gf.Vec3f(color[0], color[1], color[2]))
+        elif param_name == 'enableTemperature':
+            light_prim.CreateEnableColorTemperatureAttr(bool(getattr(light_node, 'enableTemperature', False)))
+        elif param_name == 'colorTemperature':
+            light_prim.CreateColorTemperatureAttr(float(getattr(light_node, 'colorTemperature', 6500)))
+        elif param_name == 'diffuse':
+            light_prim.CreateDiffuseAttr(float(getattr(light_node, 'diffuse', 1.0)))
+        elif param_name == 'specular':
+            light_prim.CreateSpecularAttr(float(getattr(light_node, 'specular', 1.0)))
+        elif param_name == 'areaNormalize':
+            try:
+                light_prim.CreateNormalizeAttr(bool(getattr(light_node, 'areaNormalize', False)))
+            except:
+                pass   
+        elif param_name == 'lightColorMap':
+            tex_path = getattr(light_node, 'lightColorMap', '')
+            if tex_path:
+                tx_val = texture_utils.get_txmanager().get_output_tex_from_path(light_node, "lightColorMap", tex_path, ob=ob)
+                tex_path = tx_val if tx_val != '' else tex_path
+                light_prim.GetPrim().CreateAttribute(
+                    'inputs:texture:file', Sdf.ValueTypeNames.Asset
+                ).Set(Sdf.AssetPath(str(tex_path)))    
+        elif param_name == 'angleExtent' and hasattr(light_prim, 'CreateAngleAttr'):
+            light_prim.CreateAngleAttr(float(getattr(light_node, 'angleExtent', 0.53)))  
+        elif param_type == 'array':
+            continue
+        elif param_type == 'colorramp':
+            continue
+        elif param_type == 'floatramp':
+            continue       
+        elif param_type == 'string':        
+            val = string_utils.expand_string(prop)
+            attr = light_prim.GetPrim().CreateAttribute(
+                    'inputs:ri:light:%s' % param_name, Sdf.ValueTypeNames.String)   
+            attr.Set(val)
+        else:
+            val = string_utils.convert_val(prop, type_hint=param_type)
+            usd_type = Sdf.ValueTypeNames.Float
+            if param_widget == 'checkbox':
+                usd_type = Sdf.ValueTypeNames.Bool
+                val = bool(val)
+            elif param_type == "integer":
+                usd_type = Sdf.ValueTypeNames.Int
+            elif param_type == "normal":
+                usd_type = Sdf.ValueTypeNames.Normal3f
+                val = Gf.Vec3f(val[0], val[1], val[2])
+            elif param_type == "vector":
+                usd_type = Sdf.ValueTypeNames.Vector3f  
+                val = Gf.Vec3f(val[0], val[1], val[2])  
+            elif param_type == "color":
+                usd_type = Sdf.ValueTypeNames.Color3f       
+                val = Gf.Vec3f(val[0], val[1], val[2])          
+                        
+            attr = light_prim.GetPrim().CreateAttribute(
+                    'inputs:ri:light:%s' % param_name, usd_type)  
+            attr.Set(val)       
 
 def _set_usd_transform(prim, bl_matrix, convert_orientation=False):
     """Set the USD transform on a prim from a Blender matrix_world.
@@ -1872,8 +1934,9 @@ def _set_usd_transform(prim, bl_matrix, convert_orientation=False):
         m[0][3], m[1][3], m[2][3], m[3][3],
     )
     if convert_orientation:
-        z_to_y = Gf.Matrix4d().SetRotate(Gf.Rotation(Gf.Vec3d.XAxis(), 90))
-        usd_matrix = usd_matrix * z_to_y
+        if prim.GetTypeName() == 'DomeLight':
+            z_to_y = Gf.Matrix4d().SetRotate(Gf.Rotation(Gf.Vec3d.XAxis(), 90))
+            usd_matrix = usd_matrix * z_to_y
     xform_op.Set(usd_matrix)
 
 

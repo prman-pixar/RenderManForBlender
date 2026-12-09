@@ -79,7 +79,9 @@ def _get_mesh_vcol_(mesh, name="", ob=None):
             # same issue with uv's
             # vertex colors for geometry nodes are on the attributes
             # property
-            active = ob.original.data.color_attributes.active_color
+            active = None
+            if hasattr(ob.original.data.color_attributes, 'active_color'):
+                active = ob.original.data.color_attributes.active_color
             if active:
                 vcol_layer = mesh.attributes.get(active.name, None)        
     else:
