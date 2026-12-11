@@ -1501,7 +1501,7 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
         for obj in bpy.data.objects:
             if obj.type != 'LIGHT':
                 continue
-            if selected_objects_only and not obj.selected_get():
+            if selected_objects_only and not obj.select_get():
                 continue
 
             light_data = obj.data
