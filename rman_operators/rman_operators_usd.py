@@ -16,7 +16,7 @@ class PRMAN_OT_ImportUSDAssets(bpy.types.Operator):
 
     bl_idname = "renderman.import_usd_assets"
     bl_label = "Import RenderMan USD Assets "
-    bl_description = "Import RenderMan assets from a USD file. This will also import geometry and cameras etc. using Blender's import function. Note, not all features are supported."
+    bl_description = "Import RenderMan assets from a USD file. This will also import geometry and camSDFeras etc. using Blender's import function. Note, not all features are supported."
     bl_options = {'REGISTER', 'UNDO'}
 
     filepath: StringProperty(subtype="FILE_PATH")
@@ -1523,6 +1523,9 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
     if export_bindings and materials_map:
         export_material_bindings(stage, materials_map)
 
+    # Export geometry attributes
+    export_geometry_attributes(stage)
+
     stage.GetRootLayer().Save()
     rfb_log().info(f"USD export saved to: {filepath}")
     return result
@@ -1993,6 +1996,88 @@ def export_material_bindings(stage, materials_map):
             binding_api = UsdShade.MaterialBindingAPI.Apply(over_prim)
             binding_api.Bind(mat_prim)
 
+def set_prim_primvar(primvars_api, val, meta, is_riattr, ri_name):
+    param_type = meta['renderman_type'] 
+    if param_type not in RMAN_TYPE_TO_SDF:
+        return
+    sdf_type = RMAN_TYPE_TO_SDF[param_type]
+    val = string_utils.convert_val(val, type_hint=param_type)      
+    if param_type in ['color', 'vector', 'normal', 'point']:
+        val = Gf.Vec3f(val)    
+    primvarname = "ri:attributes:%s" % ri_name if is_riattr else "ri:%s" % ri_name
+    primvar = primvars_api.CreatePrimvar(
+        primvarname,
+        sdf_type,
+        UsdGeom.Tokens.constant,
+    )
+    primvar.Set(val)     
+
+def export_geometry_attributes(stage):
+    existing_prims = {}
+    for prim in stage.Traverse():
+        prim_name = prim.GetName()
+        if prim_name not in existing_prims:
+            existing_prims[prim_name] = prim
+        # Also store sanitized name for matching
+        sanitized = _sanitize_name(prim_name)
+        if sanitized not in existing_prims:
+            existing_prims[sanitized] = prim
+
+    rm_scene = bpy.context.scene.renderman
+    for obj in bpy.data.objects:
+        if obj.type in ('LIGHT', 'CAMERA', 'SPEAKER'):
+            continue    
+
+        obj_prim = existing_prims.get(obj.name) or existing_prims.get(_sanitize_name(obj.name))
+        rm = getattr(obj, 'renderman', None)
+        if rm is None:
+            continue
+        if obj.parent and hasattr(obj.parent, 'renderman'):
+            inherit_node = None
+        else:
+            inherit_node = rm_scene
+        primvars_api = UsdGeom.PrimvarsAPI(obj_prim)
+        for prop_name, meta in rm.prop_meta.items():   
+            if 'riattr' not in meta and 'primvar' not in meta:
+                continue
+
+            is_riattr = 'riattr' in meta
+            if is_riattr:
+                ri_name = meta['riattr']
+            else:
+                ri_name = meta['primvar']
+            val = getattr(rm, prop_name)
+            if not val:
+                continue
+            if 'inheritable' in meta:
+                if float(val) == meta['inherit_true_value']:
+                    if inherit_node == rm_scene:
+                        for k, v in rm_scene.prop_meta.items():
+                            if 'riattr' not in v and 'primvar' not in v:
+                                continue
+                            if 'riattr' in v and v['riattr'] == ri_name:
+                                val = getattr(rm_scene, k)
+                                break
+                            elif 'primvar' in v and v['primvar'] == ri_name:
+                                val = getattr(rm_scene, k)
+                                break
+                        if float(val) == meta['inherit_true_value']:
+                            continue
+
+            set_prim_primvar(primvars_api, val, meta, is_riattr, ri_name)  
+
+        if hasattr(obj, 'data') and hasattr(obj.data, 'renderman'):
+            # look for primvars on the datablock
+            rm = obj.data.renderman
+            for prop_name, meta in rm.prop_meta.items(): 
+                if 'primvar' not in meta:
+                    continue
+
+                ri_name = meta['primvar']
+                val = getattr(rm, prop_name)
+                if not val:
+                    continue
+                set_prim_primvar(primvars_api, val, meta, False, ri_name)                    
 
 def _sanitize_name(name):
     """Sanitize a name for use as a USD prim name.
