@@ -638,7 +638,7 @@ class RmanCameraTranslator(RmanTranslator):
 
         # convert the crop border to screen window, flip y
         resolution = camera_utils.render_get_resolution_(self.rman_scene.bl_scene.render)
-        if not self.rman_scene.is_interactive and use_border and use_crop_to_border:
+        if (self.rman_scene.ipr_render_into == "it" or not self.rman_scene.is_interactive) and use_border and use_crop_to_border:
             res_x = resolution[0] * (self.rman_scene.bl_scene.render.border_max_x -
                                     self.rman_scene.bl_scene.render.border_min_x)
             res_y = resolution[1] * (self.rman_scene.bl_scene.render.border_max_y -
