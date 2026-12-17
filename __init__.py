@@ -30,7 +30,7 @@ from .rfb_utils.envconfig_utils import envconfig
 bl_info = {
     "name": "RenderMan For Blender",
     "author": "Pixar",
-    "version": (28, 0, 0),
+    "version": (28, 1, 0),
     "blender": (4, 5, 0),
     "location": "Render Properties > Render Engine > RenderMan",
     "description": "RenderMan 28 integration",

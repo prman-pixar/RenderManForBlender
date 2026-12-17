@@ -6,6 +6,7 @@ import mathutils
 from bpy.props import StringProperty, BoolProperty, FloatProperty, EnumProperty, IntProperty
 from ..rfb_utils import register_utils
 from ..rfb_utils import string_utils
+from ..rfb_utils import object_utils
 from ..rfb_logger import rfb_log
 from ..rfb_utils.property_utils import __GAINS_TO_ENABLE__, __LOBES_ENABLE_PARAMS__
 from pxr import Usd, UsdShade, UsdGeom, UsdLux, Sdf
@@ -1487,6 +1488,15 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
             if not output_node:
                 continue
 
+            if selected_objects_only:
+                export_mat = False
+                for obj in bpy.context.selected_objects:
+                    if mat == object_utils.get_active_material(obj):
+                        export_mat = True
+                        break
+                if not export_mat:
+                    continue
+
             mat_prim_path = f'{mtl_path}/{_sanitize_name(mat.name)}'
             success = export_material_to_usd(stage, mat, output_node, mat_prim_path)
             if success:
@@ -1524,7 +1534,7 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
         export_material_bindings(stage, materials_map)
 
     # Export geometry attributes
-    export_geometry_attributes(stage)
+    export_geometry_attributes(stage, selected_objects_only=selected_objects_only)
 
     stage.GetRootLayer().Save()
     rfb_log().info(f"USD export saved to: {filepath}")
@@ -2012,7 +2022,7 @@ def set_prim_primvar(primvars_api, val, meta, is_riattr, ri_name):
     )
     primvar.Set(val)     
 
-def export_geometry_attributes(stage):
+def export_geometry_attributes(stage, selected_objects_only=False):
     existing_prims = {}
     for prim in stage.Traverse():
         prim_name = prim.GetName()
@@ -2027,6 +2037,9 @@ def export_geometry_attributes(stage):
     for obj in bpy.data.objects:
         if obj.type in ('LIGHT', 'CAMERA', 'SPEAKER'):
             continue    
+
+        if selected_objects_only and not obj.select_get():
+            continue
 
         obj_prim = existing_prims.get(obj.name) or existing_prims.get(_sanitize_name(obj.name))
         rm = getattr(obj, 'renderman', None)
