@@ -21,6 +21,7 @@ from . import rman_ui_output_panels
 from . import rman_ui_node_category_menus
 from . import rman_ui_volume_panels
 from . import rman_ui_viewlayer_panels
+from . import rman_ui_pointcloud_panels
 
 def register():
     rman_ui_base.register()
@@ -46,6 +47,7 @@ def register():
     rman_ui_node_category_menus.register()
     rman_ui_volume_panels.register()
     rman_ui_viewlayer_panels.register()
+    rman_ui_pointcloud_panels.register()
 
 def unregister():
     rman_ui_base.unregister()
@@ -71,3 +73,4 @@ def unregister():
     rman_ui_node_category_menus.unregister()
     rman_ui_volume_panels.unregister()
     rman_ui_viewlayer_panels.unregister()
+    rman_ui_pointcloud_panels.unregister()

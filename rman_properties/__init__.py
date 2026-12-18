@@ -9,6 +9,7 @@ from . import rman_properties_renderlayers
 from . import rman_properties_camera
 from . import rman_properties_particles
 from . import rman_properties_volume
+from . import rman_properties_pointcloud
 
 def pre_register():
     # These properties have to be registered before
@@ -27,6 +28,7 @@ def register():
     rman_properties_camera.register()
     rman_properties_particles.register()
     rman_properties_volume.register()
+    rman_properties_pointcloud.register()
 
 def unregister():
     rman_properties_misc.unregister()    
@@ -40,3 +42,4 @@ def unregister():
     rman_properties_camera.unregister()
     rman_properties_particles.unregister()
     rman_properties_volume.unregister()
+    rman_properties_pointcloud.unregister()

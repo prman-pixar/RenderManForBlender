@@ -44,10 +44,11 @@ class BlAttribute:
         self.values = []
 
     @staticmethod
-    def parse_attribute(attr, detail_map, detail_default='vertex', values_as_list=False):
+    def parse_attribute(attr, detail_map, detail_default='vertex', values_as_list=False, attrs_dict=None):
         import numpy as np
 
         rman_attr = None
+        npoints = -1
         if attr.data_type == 'FLOAT2':
             rman_attr = BlAttribute()
             rman_attr.rman_name = attr.name
@@ -58,6 +59,37 @@ class BlAttribute:
             attr.data.foreach_get('vector', values)
             if values_as_list:
                 values = np.reshape(values, (npoints, 2))
+                rman_attr.values = values.tolist()                
+            else:
+                rman_attr.values = values
+            
+        elif attr.data_type == 'FLOAT4':
+            rman_attr = BlAttribute()
+            rman_attr.rman_name = attr.name
+            rman_attr.rman_type = 'float'
+            rman_attr.array_len = 4
+
+            npoints = len(attr.data)
+            values = np.zeros(npoints*4, dtype=np.float32)
+            attr.data.foreach_get('vector', values)
+
+            if values_as_list:
+                values = np.reshape(values, (npoints, 4))
+                rman_attr.values = values.tolist()                
+            else:
+                rman_attr.values = values  
+            
+        elif attr.data_type == 'QUATERNION':
+            rman_attr = BlAttribute()
+            rman_attr.rman_name = attr.name
+            rman_attr.rman_type = 'float'
+            rman_attr.array_len = 4
+
+            npoints = len(attr.data)
+            values = np.empty(npoints * 4, dtype=np.float32)
+            attr.data.foreach_get("value", values)
+            if values_as_list:
+                values = np.reshape(values, (npoints, 4))
                 rman_attr.values = values.tolist()                
             else:
                 rman_attr.values = values
@@ -168,7 +200,7 @@ class BlAttribute:
 
         if rman_attr:
             rman_attr.rman_name = string_utils.sanitize_node_name(rman_attr.rman_name)    
-            detail = detail_map.get(len(attr.data), detail_default)   
+            detail = detail_map.get(npoints, detail_default)   
             if rman_attr.rman_type in ['integer', 'integer2d'] and detail == 'vertex':
                 # int primvars have to be uniform or constant
                 # so try to remap values to be uniform
@@ -197,7 +229,7 @@ class BlAttribute:
         for attr in ob.data.attributes:
             if attr.name.startswith('.'):
                 continue
-            rman_attr = BlAttribute.parse_attribute(attr, detail_map=detail_map, detail_default=detail_default, values_as_list=values_as_list)
+            rman_attr = BlAttribute.parse_attribute(attr, detail_map=detail_map, detail_default=detail_default, values_as_list=values_as_list, attrs_dict=attrs_dict)
             if rman_attr:
                 attrs_dict[attr.name] = rman_attr     
 
@@ -207,20 +239,30 @@ class BlAttribute:
             values = rman_attr.values
         else:
             values = rman_attr.values.data
-        if rman_attr.rman_type == "float":
-            primvar.SetFloatDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
-        elif rman_attr.rman_type == "float2":
-            primvar.SetFloatArrayDetail(rman_attr.rman_name, values, 2, rman_attr.rman_detail)
-        elif rman_attr.rman_type == "vector":
-            primvar.SetVectorDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
-        elif rman_attr.rman_type == 'color':
-            primvar.SetColorDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
-        elif rman_attr.rman_type == 'integer':
-            primvar.SetIntegerDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
-        elif rman_attr.rman_type == 'integer2d':
-            primvar.SetIntegerArrayDetail(rman_attr.rman_name, values, 2, rman_attr.rman_detail)            
-        elif rman_attr.rman_type == 'string':
-            primvar.SetStringDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
+        if rman_attr.array_len != -1:
+            if rman_attr.rman_type == "float":
+                primvar.SetFloatArrayDetail(rman_attr.rman_name, values, rman_attr.array_len, rman_attr.rman_detail)
+            elif rman_attr.rman_type == "vector":
+                primvar.SetVectorArrayDetail(rman_attr.rman_name, values, rman_attr.array_len, rman_attr.rman_detail)
+            elif rman_attr.rman_type == 'color':
+                primvar.SetColorArrayDetail(rman_attr.rman_name, values, rman_attr.array_len, rman_attr.rman_detail)
+            elif rman_attr.rman_type == 'integer':
+                primvar.SetIntegerArrayDetail(rman_attr.rman_name, values, rman_attr.array_len, rman_attr.rman_detail)
+        else:
+            if rman_attr.rman_type == "float":
+                primvar.SetFloatDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
+            elif rman_attr.rman_type == "float2":
+                primvar.SetFloatArrayDetail(rman_attr.rman_name, values, 2, rman_attr.rman_detail)
+            elif rman_attr.rman_type == "vector":
+                primvar.SetVectorDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
+            elif rman_attr.rman_type == 'color':
+                primvar.SetColorDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
+            elif rman_attr.rman_type == 'integer':
+                primvar.SetIntegerDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
+            elif rman_attr.rman_type == 'integer2d':
+                primvar.SetIntegerArrayDetail(rman_attr.rman_name, values, 2, rman_attr.rman_detail)            
+            elif rman_attr.rman_type == 'string':
+                primvar.SetStringDetail(rman_attr.rman_name, values, rman_attr.rman_detail)
 
     
     @staticmethod

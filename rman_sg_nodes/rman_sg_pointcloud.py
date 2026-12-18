@@ -7,6 +7,8 @@ class RmanSgPointCloud(RmanSgNode):
         self.matrix_world = None
         self.npoints = -1
         self.sg_pointcloud = None
+        self.is_gaussian_splat = False
+        self.sg_material = None
 
     @property
     def matrix_world(self):

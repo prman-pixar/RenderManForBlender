@@ -1140,6 +1140,7 @@ class RmanScene(object):
 
         # get cycles shader directory
         cycles_shader_dir = filepath_utils.get_cycles_shader_path()
+        rfb_shaders_dir = os.path.join(rman_constants.RFB_ADDON_PATH, 'shaders')
 
         RMAN_SHADERPATH = envconfig().getenv('RMAN_SHADERPATH', '')
         RMAN_TEXTUREPATH = envconfig().getenv('RMAN_TEXTUREPATH', '')
@@ -1151,7 +1152,7 @@ class RmanScene(object):
             RMAN_RIXPLUGINPATH = RMAN_RIXPLUGINPATH.replace(';', ':')
 
         options = self.sg_scene.GetOptions()
-        options.SetString(self.rman.Tokens.Rix.k_searchpath_shader, '.:%s:%s:@' % (cycles_shader_dir, RMAN_SHADERPATH))
+        options.SetString(self.rman.Tokens.Rix.k_searchpath_shader, '.:%s:%s:%s:@' % (rfb_shaders_dir, cycles_shader_dir, RMAN_SHADERPATH))
         options.SetString(self.rman.Tokens.Rix.k_searchpath_texture, '.:%s:@' % RMAN_TEXTUREPATH)
         options.SetString(self.rman.Tokens.Rix.k_searchpath_rixplugin, '.:%s:@' % RMAN_RIXPLUGINPATH)
         options.SetString(self.rman.Tokens.Rix.k_searchpath_display, '.:@')

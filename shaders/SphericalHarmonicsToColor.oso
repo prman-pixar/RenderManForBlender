@@ -1,0 +1,513 @@
+OpenShadingLanguage 1.00
+# Compiled by oslc 1.13.0.@PROJECT_VERSION_TWEAK@"dev"
+# options: 
+shader SphericalHarmonicsToColor	%meta{string,primvars,"radiance:sphericalHarmonicsDegree|radiance:sphericalHarmonicsCoefficients00|radiance:sphericalHarmonicsCoefficients10|radiance:sphericalHarmonicsCoefficients11|radiance:sphericalHarmonicsCoefficients12|radiance:sphericalHarmonicsCoefficients20|radiance:sphericalHarmonicsCoefficients21|radiance:sphericalHarmonicsCoefficients22|radiance:sphericalHarmonicsCoefficients23|radiance:sphericalHarmonicsCoefficients24|radiance:sphericalHarmonicsCoefficients30|radiance:sphericalHarmonicsCoefficients31|radiance:sphericalHarmonicsCoefficients32|radiance:sphericalHarmonicsCoefficients33|radiance:sphericalHarmonicsCoefficients34|radiance:sphericalHarmonicsCoefficients35|radiance:sphericalHarmonicsCoefficients36"} 
+param	int	linearize	0		%meta{string,label,"Linearize"} %meta{string,widget,"checkBox"} %meta{int,connectable,0} %meta{string,help,"Apply the reverse sRGB transform to the output color"}  %read{149,149} %write{2147483647,-1}
+oparam	color	resultRGB	0 0 0		%read{53,166} %write{48,166}
+global	vector	I	%read{40,40} %write{2147483647,-1}
+local	int	___346_i	%read{153,166} %write{152,166}
+local	int	degree	%read{7,92} %write{0,1}
+local	color	sh00	%read{48,48} %write{2,3}
+local	color	sh10	%read{52,52} %write{4,9}
+local	color	sh11	%read{55,55} %write{5,10}
+local	color	sh12	%read{58,58} %write{6,11}
+local	color	sh20	%read{70,70} %write{12,19}
+local	color	sh21	%read{74,74} %write{13,20}
+local	color	sh22	%read{81,81} %write{14,21}
+local	color	sh23	%read{85,85} %write{15,22}
+local	color	sh24	%read{90,90} %write{16,23}
+local	color	sh30	%read{99,99} %write{24,33}
+local	color	sh31	%read{104,104} %write{25,34}
+local	color	sh32	%read{112,112} %write{26,35}
+local	color	sh33	%read{122,122} %write{27,36}
+local	color	sh34	%read{130,130} %write{28,37}
+local	color	sh35	%read{136,136} %write{29,38}
+local	color	sh36	%read{143,143} %write{30,39}
+local	vector	dir	%read{41,43} %write{40,40}
+local	float	x	%read{57,139} %write{41,41}
+local	float	y	%read{51,107} %write{42,42}
+local	float	z	%read{54,133} %write{43,43}
+local	float	C0	%read{48,48} %write{44,44}
+local	float	C1	%read{51,57} %write{45,45}
+local	float[5]	C2	%read{68,87} %write{46,46}
+local	float[7]	C3	%read{94,138} %write{47,47}
+local	float	___352_xx	%read{78,141} %write{62,62}
+local	float	___352_yy	%read{79,140} %write{63,63}
+local	float	___352_zz	%read{77,126} %write{64,64}
+local	float	___352_xy	%read{69,102} %write{65,65}
+local	float	___352_yz	%read{73,73} %write{66,66}
+local	float	___352_xz	%read{84,84} %write{67,67}
+const	int	$const1	0		%read{0,154} %write{2147483647,-1}
+temp	int	$tmp1	%read{2147483647,-1} %write{1,1}
+const	string	$const2	"primvar"		%read{1,39} %write{2147483647,-1}
+const	string	$const3	"radiance:sphericalHarmonicsDegree"		%read{1,1} %write{2147483647,-1}
+const	color	$const4	0 0 0		%read{2,148} %write{2147483647,-1}
+temp	int	$tmp2	%read{2147483647,-1} %write{3,3}
+const	string	$const5	"radiance:sphericalHarmonicsCoefficients00"		%read{3,3} %write{2147483647,-1}
+temp	int	$tmp3	%read{8,8} %write{7,7}
+temp	int	$tmp4	%read{2147483647,-1} %write{9,9}
+const	string	$const6	"radiance:sphericalHarmonicsCoefficients10"		%read{9,9} %write{2147483647,-1}
+temp	int	$tmp5	%read{2147483647,-1} %write{10,10}
+const	string	$const7	"radiance:sphericalHarmonicsCoefficients11"		%read{10,10} %write{2147483647,-1}
+temp	int	$tmp6	%read{2147483647,-1} %write{11,11}
+const	string	$const8	"radiance:sphericalHarmonicsCoefficients12"		%read{11,11} %write{2147483647,-1}
+const	int	$const9	1		%read{17,166} %write{2147483647,-1}
+temp	int	$tmp7	%read{18,18} %write{17,17}
+temp	int	$tmp8	%read{2147483647,-1} %write{19,19}
+const	string	$const10	"radiance:sphericalHarmonicsCoefficients20"		%read{19,19} %write{2147483647,-1}
+temp	int	$tmp9	%read{2147483647,-1} %write{20,20}
+const	string	$const11	"radiance:sphericalHarmonicsCoefficients21"		%read{20,20} %write{2147483647,-1}
+temp	int	$tmp10	%read{2147483647,-1} %write{21,21}
+const	string	$const12	"radiance:sphericalHarmonicsCoefficients22"		%read{21,21} %write{2147483647,-1}
+temp	int	$tmp11	%read{2147483647,-1} %write{22,22}
+const	string	$const13	"radiance:sphericalHarmonicsCoefficients23"		%read{22,22} %write{2147483647,-1}
+temp	int	$tmp12	%read{2147483647,-1} %write{23,23}
+const	string	$const14	"radiance:sphericalHarmonicsCoefficients24"		%read{23,23} %write{2147483647,-1}
+const	int	$const15	2		%read{31,106} %write{2147483647,-1}
+temp	int	$tmp13	%read{32,32} %write{31,31}
+temp	int	$tmp14	%read{2147483647,-1} %write{33,33}
+const	string	$const16	"radiance:sphericalHarmonicsCoefficients30"		%read{33,33} %write{2147483647,-1}
+temp	int	$tmp15	%read{2147483647,-1} %write{34,34}
+const	string	$const17	"radiance:sphericalHarmonicsCoefficients31"		%read{34,34} %write{2147483647,-1}
+temp	int	$tmp16	%read{2147483647,-1} %write{35,35}
+const	string	$const18	"radiance:sphericalHarmonicsCoefficients32"		%read{35,35} %write{2147483647,-1}
+temp	int	$tmp17	%read{2147483647,-1} %write{36,36}
+const	string	$const19	"radiance:sphericalHarmonicsCoefficients33"		%read{36,36} %write{2147483647,-1}
+temp	int	$tmp18	%read{2147483647,-1} %write{37,37}
+const	string	$const20	"radiance:sphericalHarmonicsCoefficients34"		%read{37,37} %write{2147483647,-1}
+temp	int	$tmp19	%read{2147483647,-1} %write{38,38}
+const	string	$const21	"radiance:sphericalHarmonicsCoefficients35"		%read{38,38} %write{2147483647,-1}
+temp	int	$tmp20	%read{2147483647,-1} %write{39,39}
+const	string	$const22	"radiance:sphericalHarmonicsCoefficients36"		%read{39,39} %write{2147483647,-1}
+const	float	$const23	0.282094806		%read{44,44} %write{2147483647,-1}
+const	float	$const24	0.488602519		%read{45,45} %write{2147483647,-1}
+const	float[5]	$const25	1.09254849 -1.09254849 0.31539157 -1.09254849 0.546274245 		%read{46,46} %write{2147483647,-1}
+const	float[7]	$const26	-0.590043604 2.89061141 -0.457045794 0.373176336 -0.457045794 1.44530571 -0.590043604 		%read{47,47} %write{2147483647,-1}
+temp	int	$tmp21	%read{50,50} %write{49,49}
+temp	float	$tmp22	%read{52,52} %write{51,51}
+temp	color	$tmp23	%read{53,53} %write{52,52}
+temp	float	$tmp24	%read{55,55} %write{54,54}
+temp	color	$tmp25	%read{56,56} %write{55,55}
+temp	float	$tmp26	%read{58,58} %write{57,57}
+temp	color	$tmp27	%read{59,59} %write{58,58}
+temp	int	$tmp28	%read{61,61} %write{60,60}
+temp	float	$tmp29	%read{69,69} %write{68,68}
+temp	float	$tmp30	%read{70,70} %write{69,69}
+temp	color	$tmp31	%read{71,71} %write{70,70}
+temp	float	$tmp32	%read{73,73} %write{72,72}
+temp	float	$tmp33	%read{74,74} %write{73,73}
+temp	color	$tmp34	%read{75,75} %write{74,74}
+temp	float	$tmp35	%read{80,80} %write{76,76}
+const	float	$const27	2		%read{77,116} %write{2147483647,-1}
+temp	float	$tmp36	%read{78,78} %write{77,77}
+temp	float	$tmp37	%read{79,79} %write{78,78}
+temp	float	$tmp38	%read{80,80} %write{79,79}
+temp	float	$tmp39	%read{81,81} %write{80,80}
+temp	color	$tmp40	%read{82,82} %write{81,81}
+const	int	$const28	3		%read{83,153} %write{2147483647,-1}
+temp	float	$tmp41	%read{84,84} %write{83,83}
+temp	float	$tmp42	%read{85,85} %write{84,84}
+temp	color	$tmp43	%read{86,86} %write{85,85}
+const	int	$const29	4		%read{87,124} %write{2147483647,-1}
+temp	float	$tmp44	%read{89,89} %write{87,87}
+temp	float	$tmp45	%read{89,89} %write{88,88}
+temp	float	$tmp46	%read{90,90} %write{89,89}
+temp	color	$tmp47	%read{91,91} %write{90,90}
+temp	int	$tmp48	%read{93,93} %write{92,92}
+temp	float	$tmp49	%read{95,95} %write{94,94}
+temp	float	$tmp50	%read{98,98} %write{95,95}
+const	float	$const30	3		%read{96,140} %write{2147483647,-1}
+temp	float	$tmp51	%read{97,97} %write{96,96}
+temp	float	$tmp52	%read{98,98} %write{97,97}
+temp	float	$tmp53	%read{99,99} %write{98,98}
+temp	color	$tmp54	%read{100,100} %write{99,99}
+temp	float	$tmp55	%read{102,102} %write{101,101}
+temp	float	$tmp56	%read{103,103} %write{102,102}
+temp	float	$tmp57	%read{104,104} %write{103,103}
+temp	color	$tmp58	%read{105,105} %write{104,104}
+temp	float	$tmp59	%read{107,107} %write{106,106}
+temp	float	$tmp60	%read{111,111} %write{107,107}
+const	float	$const31	4		%read{108,126} %write{2147483647,-1}
+temp	float	$tmp61	%read{109,109} %write{108,108}
+temp	float	$tmp62	%read{110,110} %write{109,109}
+temp	float	$tmp63	%read{111,111} %write{110,110}
+temp	float	$tmp64	%read{112,112} %write{111,111}
+temp	color	$tmp65	%read{113,113} %write{112,112}
+temp	float	$tmp66	%read{115,115} %write{114,114}
+temp	float	$tmp67	%read{121,121} %write{115,115}
+temp	float	$tmp68	%read{118,118} %write{116,116}
+temp	float	$tmp69	%read{118,118} %write{117,117}
+temp	float	$tmp70	%read{120,120} %write{118,118}
+temp	float	$tmp71	%read{120,120} %write{119,119}
+temp	float	$tmp72	%read{121,121} %write{120,120}
+temp	float	$tmp73	%read{122,122} %write{121,121}
+temp	color	$tmp74	%read{123,123} %write{122,122}
+temp	float	$tmp75	%read{125,125} %write{124,124}
+temp	float	$tmp76	%read{129,129} %write{125,125}
+temp	float	$tmp77	%read{127,127} %write{126,126}
+temp	float	$tmp78	%read{128,128} %write{127,127}
+temp	float	$tmp79	%read{129,129} %write{128,128}
+temp	float	$tmp80	%read{130,130} %write{129,129}
+temp	color	$tmp81	%read{131,131} %write{130,130}
+const	int	$const32	5		%read{132,132} %write{2147483647,-1}
+temp	float	$tmp82	%read{133,133} %write{132,132}
+temp	float	$tmp83	%read{135,135} %write{133,133}
+temp	float	$tmp84	%read{135,135} %write{134,134}
+temp	float	$tmp85	%read{136,136} %write{135,135}
+temp	color	$tmp86	%read{137,137} %write{136,136}
+const	int	$const33	6		%read{138,138} %write{2147483647,-1}
+temp	float	$tmp87	%read{139,139} %write{138,138}
+temp	float	$tmp88	%read{142,142} %write{139,139}
+temp	float	$tmp89	%read{141,141} %write{140,140}
+temp	float	$tmp90	%read{142,142} %write{141,141}
+temp	float	$tmp91	%read{143,143} %write{142,142}
+temp	color	$tmp92	%read{144,144} %write{143,143}
+const	float	$const34	0.5		%read{145,145} %write{2147483647,-1}
+const	color	$const35	1 1 1		%read{147,147} %write{2147483647,-1}
+const	string	$const36	"clamp"		%read{146,146} %write{2147483647,-1}
+temp	color	$tmp95	%read{148,148} %write{147,147}
+const	string	$const37	"PxrLinearizeSRGB"		%read{150,150} %write{2147483647,-1}
+temp	int	$tmp96	%read{153,166} %write{153,166}
+temp	int	$tmp97	%read{151,166} %write{152,166}
+temp	float	$tmp98	%read{153,166} %write{153,166}
+const	float	$const38	0.0404499993		%read{156,156} %write{2147483647,-1}
+temp	int	$tmp99	%read{153,166} %write{153,166}
+temp	float	$tmp100	%read{153,166} %write{153,166}
+const	float	$const39	0.0773993805		%read{159,159} %write{2147483647,-1}
+temp	float	$tmp101	%read{153,166} %write{153,166}
+temp	float	$tmp102	%read{153,166} %write{153,166}
+temp	float	$tmp103	%read{153,166} %write{153,166}
+const	float	$const40	0.0549999997		%read{162,162} %write{2147483647,-1}
+temp	float	$tmp104	%read{153,166} %write{153,166}
+const	float	$const41	0.947867274		%read{163,163} %write{2147483647,-1}
+temp	float	$tmp105	%read{153,166} %write{153,166}
+const	float	$const42	2.4000001		%read{164,164} %write{2147483647,-1}
+code ___main___
+# SphericalHarmonicsToColor.osl:38
+#     int degree = 0;
+	assign		degree $const1 	%filename{"SphericalHarmonicsToColor.osl"} %line{38} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:39
+#     getattribute("primvar", "radiance:sphericalHarmonicsDegree", degree);
+	getattribute	$tmp1 $const2 $const3 degree 	%line{39} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:42
+#     color sh00 = color(0, 0, 0);
+	assign		sh00 $const4 	%line{42} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:43
+#     getattribute("primvar", "radiance:sphericalHarmonicsCoefficients00", sh00);
+	getattribute	$tmp2 $const2 $const5 sh00 	%line{43} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:45
+#     color sh10 = color(0, 0, 0);
+	assign		sh10 $const4 	%line{45} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:46
+#     color sh11 = color(0, 0, 0);
+	assign		sh11 $const4 	%line{46} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:47
+#     color sh12 = color(0, 0, 0);
+	assign		sh12 $const4 	%line{47} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:48
+#     if (degree > 0) {
+	gt		$tmp3 degree $const1 	%line{48} %argrw{"wrr"}
+	if		$tmp3 12 12 	%argrw{"r"}
+# SphericalHarmonicsToColor.osl:49
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients10", sh10);
+	getattribute	$tmp4 $const2 $const6 sh10 	%line{49} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:50
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients11", sh11);
+	getattribute	$tmp5 $const2 $const7 sh11 	%line{50} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:51
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients12", sh12);
+	getattribute	$tmp6 $const2 $const8 sh12 	%line{51} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:54
+#     color sh20 = color(0, 0, 0);
+	assign		sh20 $const4 	%line{54} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:55
+#     color sh21 = color(0, 0, 0);
+	assign		sh21 $const4 	%line{55} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:56
+#     color sh22 = color(0, 0, 0);
+	assign		sh22 $const4 	%line{56} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:57
+#     color sh23 = color(0, 0, 0);
+	assign		sh23 $const4 	%line{57} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:58
+#     color sh24 = color(0, 0, 0);
+	assign		sh24 $const4 	%line{58} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:59
+#     if (degree > 1) {
+	gt		$tmp7 degree $const9 	%line{59} %argrw{"wrr"}
+	if		$tmp7 24 24 	%argrw{"r"}
+# SphericalHarmonicsToColor.osl:60
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients20", sh20);
+	getattribute	$tmp8 $const2 $const10 sh20 	%line{60} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:61
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients21", sh21);
+	getattribute	$tmp9 $const2 $const11 sh21 	%line{61} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:62
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients22", sh22);
+	getattribute	$tmp10 $const2 $const12 sh22 	%line{62} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:63
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients23", sh23);
+	getattribute	$tmp11 $const2 $const13 sh23 	%line{63} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:64
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients24", sh24);
+	getattribute	$tmp12 $const2 $const14 sh24 	%line{64} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:67
+#     color sh30 = color(0, 0, 0);
+	assign		sh30 $const4 	%line{67} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:68
+#     color sh31 = color(0, 0, 0);
+	assign		sh31 $const4 	%line{68} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:69
+#     color sh32 = color(0, 0, 0);
+	assign		sh32 $const4 	%line{69} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:70
+#     color sh33 = color(0, 0, 0);
+	assign		sh33 $const4 	%line{70} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:71
+#     color sh34 = color(0, 0, 0);
+	assign		sh34 $const4 	%line{71} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:72
+#     color sh35 = color(0, 0, 0);
+	assign		sh35 $const4 	%line{72} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:73
+#     color sh36 = color(0, 0, 0);
+	assign		sh36 $const4 	%line{73} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:74
+#     if (degree > 2) {
+	gt		$tmp13 degree $const15 	%line{74} %argrw{"wrr"}
+	if		$tmp13 40 40 	%argrw{"r"}
+# SphericalHarmonicsToColor.osl:75
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients30", sh30);
+	getattribute	$tmp14 $const2 $const16 sh30 	%line{75} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:76
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients31", sh31);
+	getattribute	$tmp15 $const2 $const17 sh31 	%line{76} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:77
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients32", sh32);
+	getattribute	$tmp16 $const2 $const18 sh32 	%line{77} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:78
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients33", sh33);
+	getattribute	$tmp17 $const2 $const19 sh33 	%line{78} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:79
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients34", sh34);
+	getattribute	$tmp18 $const2 $const20 sh34 	%line{79} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:80
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients35", sh35);
+	getattribute	$tmp19 $const2 $const21 sh35 	%line{80} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:81
+#         getattribute("primvar", "radiance:sphericalHarmonicsCoefficients36", sh36);
+	getattribute	$tmp20 $const2 $const22 sh36 	%line{81} %argrw{"wrrw"}
+# SphericalHarmonicsToColor.osl:85
+#     vector dir = normalize(I);
+	normalize	dir I 	%line{85} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:86
+#     float x = dir[0];
+	compref		x dir $const1 	%line{86} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:87
+#     float y = dir[1];
+	compref		y dir $const9 	%line{87} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:88
+#     float z = dir[2];
+	compref		z dir $const15 	%line{88} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:91
+#     float C0 = 0.28209479177387814;
+	assign		C0 $const23 	%line{91} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:92
+#     float C1 = 0.4886025119029199;
+	assign		C1 $const24 	%line{92} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:93
+#     float C2[5] = {
+	assign		C2 $const25 	%line{93} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:100
+#     float C3[7] = {
+	assign		C3 $const26 	%line{100} %argrw{"wr"}
+# SphericalHarmonicsToColor.osl:111
+#     resultRGB = C0 * sh00;
+	mul		resultRGB C0 sh00 	%line{111} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:113
+#     if (degree > 0) {
+	gt		$tmp21 degree $const1 	%line{113} %argrw{"wrr"}
+	if		$tmp21 145 145 	%argrw{"r"}
+# SphericalHarmonicsToColor.osl:114
+#         resultRGB -= C1 * y * sh10;
+	mul		$tmp22 C1 y 	%line{114} %argrw{"wrr"}
+	mul		$tmp23 $tmp22 sh10 	%argrw{"wrr"}
+	sub		resultRGB resultRGB $tmp23 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:115
+#         resultRGB += C1 * z * sh11;
+	mul		$tmp24 C1 z 	%line{115} %argrw{"wrr"}
+	mul		$tmp25 $tmp24 sh11 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp25 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:116
+#         resultRGB -= C1 * x * sh12;
+	mul		$tmp26 C1 x 	%line{116} %argrw{"wrr"}
+	mul		$tmp27 $tmp26 sh12 	%argrw{"wrr"}
+	sub		resultRGB resultRGB $tmp27 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:118
+#         if (degree > 1) {
+	gt		$tmp28 degree $const9 	%line{118} %argrw{"wrr"}
+	if		$tmp28 145 145 	%argrw{"r"}
+# SphericalHarmonicsToColor.osl:119
+#             float xx = x * x;
+	mul		___352_xx x x 	%line{119} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:120
+#             float yy = y * y;
+	mul		___352_yy y y 	%line{120} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:121
+#             float zz = z * z;
+	mul		___352_zz z z 	%line{121} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:122
+#             float xy = x * y;
+	mul		___352_xy x y 	%line{122} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:123
+#             float yz = y * z;
+	mul		___352_yz y z 	%line{123} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:124
+#             float xz = x * z;
+	mul		___352_xz x z 	%line{124} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:126
+#             resultRGB += C2[0] * xy * sh20;
+	aref		$tmp29 C2 $const1 	%line{126} %argrw{"wrr"}
+	mul		$tmp30 $tmp29 ___352_xy 	%argrw{"wrr"}
+	mul		$tmp31 $tmp30 sh20 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp31 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:127
+#             resultRGB += C2[1] * yz * sh21;
+	aref		$tmp32 C2 $const9 	%line{127} %argrw{"wrr"}
+	mul		$tmp33 $tmp32 ___352_yz 	%argrw{"wrr"}
+	mul		$tmp34 $tmp33 sh21 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp34 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:128
+#             resultRGB += C2[2] * (2.0 * zz - xx - yy) * sh22;
+	aref		$tmp35 C2 $const15 	%line{128} %argrw{"wrr"}
+	mul		$tmp36 $const27 ___352_zz 	%argrw{"wrr"}
+	sub		$tmp37 $tmp36 ___352_xx 	%argrw{"wrr"}
+	sub		$tmp38 $tmp37 ___352_yy 	%argrw{"wrr"}
+	mul		$tmp39 $tmp35 $tmp38 	%argrw{"wrr"}
+	mul		$tmp40 $tmp39 sh22 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp40 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:129
+#             resultRGB += C2[3] * xz * sh23;
+	aref		$tmp41 C2 $const28 	%line{129} %argrw{"wrr"}
+	mul		$tmp42 $tmp41 ___352_xz 	%argrw{"wrr"}
+	mul		$tmp43 $tmp42 sh23 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp43 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:130
+#             resultRGB += C2[4] * (xx - yy) * sh24;
+	aref		$tmp44 C2 $const29 	%line{130} %argrw{"wrr"}
+	sub		$tmp45 ___352_xx ___352_yy 	%argrw{"wrr"}
+	mul		$tmp46 $tmp44 $tmp45 	%argrw{"wrr"}
+	mul		$tmp47 $tmp46 sh24 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp47 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:132
+#             if (degree > 2) {
+	gt		$tmp48 degree $const15 	%line{132} %argrw{"wrr"}
+	if		$tmp48 145 145 	%argrw{"r"}
+# SphericalHarmonicsToColor.osl:133
+#                 resultRGB += C3[0] * y * (3.0 * xx - yy) * sh30;
+	aref		$tmp49 C3 $const1 	%line{133} %argrw{"wrr"}
+	mul		$tmp50 $tmp49 y 	%argrw{"wrr"}
+	mul		$tmp51 $const30 ___352_xx 	%argrw{"wrr"}
+	sub		$tmp52 $tmp51 ___352_yy 	%argrw{"wrr"}
+	mul		$tmp53 $tmp50 $tmp52 	%argrw{"wrr"}
+	mul		$tmp54 $tmp53 sh30 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp54 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:134
+#                 resultRGB += C3[1] * xy * z * sh31;
+	aref		$tmp55 C3 $const9 	%line{134} %argrw{"wrr"}
+	mul		$tmp56 $tmp55 ___352_xy 	%argrw{"wrr"}
+	mul		$tmp57 $tmp56 z 	%argrw{"wrr"}
+	mul		$tmp58 $tmp57 sh31 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp58 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:135
+#                 resultRGB += C3[2] * y * (4.0 * zz - xx - yy) * sh32;
+	aref		$tmp59 C3 $const15 	%line{135} %argrw{"wrr"}
+	mul		$tmp60 $tmp59 y 	%argrw{"wrr"}
+	mul		$tmp61 $const31 ___352_zz 	%argrw{"wrr"}
+	sub		$tmp62 $tmp61 ___352_xx 	%argrw{"wrr"}
+	sub		$tmp63 $tmp62 ___352_yy 	%argrw{"wrr"}
+	mul		$tmp64 $tmp60 $tmp63 	%argrw{"wrr"}
+	mul		$tmp65 $tmp64 sh32 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp65 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:136
+#                 resultRGB += C3[3] * z * (2.0 * zz - 3.0 * xx - 3.0 * yy) * sh33;
+	aref		$tmp66 C3 $const28 	%line{136} %argrw{"wrr"}
+	mul		$tmp67 $tmp66 z 	%argrw{"wrr"}
+	mul		$tmp68 $const27 ___352_zz 	%argrw{"wrr"}
+	mul		$tmp69 $const30 ___352_xx 	%argrw{"wrr"}
+	sub		$tmp70 $tmp68 $tmp69 	%argrw{"wrr"}
+	mul		$tmp71 $const30 ___352_yy 	%argrw{"wrr"}
+	sub		$tmp72 $tmp70 $tmp71 	%argrw{"wrr"}
+	mul		$tmp73 $tmp67 $tmp72 	%argrw{"wrr"}
+	mul		$tmp74 $tmp73 sh33 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp74 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:137
+#                 resultRGB += C3[4] * x * (4.0 * zz - xx - yy) * sh34;
+	aref		$tmp75 C3 $const29 	%line{137} %argrw{"wrr"}
+	mul		$tmp76 $tmp75 x 	%argrw{"wrr"}
+	mul		$tmp77 $const31 ___352_zz 	%argrw{"wrr"}
+	sub		$tmp78 $tmp77 ___352_xx 	%argrw{"wrr"}
+	sub		$tmp79 $tmp78 ___352_yy 	%argrw{"wrr"}
+	mul		$tmp80 $tmp76 $tmp79 	%argrw{"wrr"}
+	mul		$tmp81 $tmp80 sh34 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp81 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:138
+#                 resultRGB += C3[5] * z * (xx - yy) * sh35;
+	aref		$tmp82 C3 $const32 	%line{138} %argrw{"wrr"}
+	mul		$tmp83 $tmp82 z 	%argrw{"wrr"}
+	sub		$tmp84 ___352_xx ___352_yy 	%argrw{"wrr"}
+	mul		$tmp85 $tmp83 $tmp84 	%argrw{"wrr"}
+	mul		$tmp86 $tmp85 sh35 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp86 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:139
+#                 resultRGB += C3[6] * x * (xx - 3.0 * yy) * sh36;
+	aref		$tmp87 C3 $const33 	%line{139} %argrw{"wrr"}
+	mul		$tmp88 $tmp87 x 	%argrw{"wrr"}
+	mul		$tmp89 $const30 ___352_yy 	%argrw{"wrr"}
+	sub		$tmp90 ___352_xx $tmp89 	%argrw{"wrr"}
+	mul		$tmp91 $tmp88 $tmp90 	%argrw{"wrr"}
+	mul		$tmp92 $tmp91 sh36 	%argrw{"wrr"}
+	add		resultRGB resultRGB $tmp92 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:143
+#     resultRGB = resultRGB + 0.5;
+	add		resultRGB resultRGB $const34 	%line{143} %argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:144
+#     resultRGB = clamp(resultRGB, color(0, 0, 0), color(1, 1, 1));
+	functioncall	$const36 149 	%line{144} %argrw{"r"}
+# /opt/pixar/RenderManProServer-27.3/lib/osl/include/stdosl.h:140
+# color  clamp (color x, color minval, color maxval) { return max(min(x,maxval),minval); }
+	min		$tmp95 resultRGB $const35 	%filename{"/opt/pixar/RenderManProServer-27.3/lib/osl/include/stdosl.h"} %line{140} %argrw{"wrr"}
+	max		resultRGB $tmp95 $const4 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:145
+#     if (linearize)
+	if		linearize 167 167 	%filename{"SphericalHarmonicsToColor.osl"} %line{145} %argrw{"r"}
+# SphericalHarmonicsToColor.osl:146
+#         PxrLinearizeSRGB(resultRGB);
+	functioncall	$const37 167 	%line{146} %argrw{"r"}
+# SphericalHarmonicsToColor.osl:10
+#     for (int i = 0; i < 3; ++i)
+	for		$tmp97 153 155 166 167 	%line{10} %argrw{"r"}
+	assign		___346_i $const1 	%argrw{"wr"}
+	lt		$tmp96 ___346_i $const28 	%argrw{"wrr"}
+	neq		$tmp97 $tmp96 $const1 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:12
+#         if (inout[i] < 0.04045)
+	compref		$tmp98 resultRGB ___346_i 	%line{12} %argrw{"wrr"}
+	lt		$tmp99 $tmp98 $const38 	%argrw{"wrr"}
+	if		$tmp99 161 166 	%argrw{"r"}
+# SphericalHarmonicsToColor.osl:13
+#             inout[i] = inout[i] * 0.07739938;
+	compref		$tmp100 resultRGB ___346_i 	%line{13} %argrw{"wrr"}
+	mul		$tmp101 $tmp100 $const39 	%argrw{"wrr"}
+	compassign	resultRGB ___346_i $tmp101 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:15
+#             inout[i] = pow((inout[i] + 0.055) * 0.947867299, 2.4);
+	compref		$tmp103 resultRGB ___346_i 	%line{15} %argrw{"wrr"}
+	add		$tmp104 $tmp103 $const40 	%argrw{"wrr"}
+	mul		$tmp105 $tmp104 $const41 	%argrw{"wrr"}
+	pow		$tmp102 $tmp105 $const42 	%argrw{"wrr"}
+	compassign	resultRGB ___346_i $tmp102 	%argrw{"wrr"}
+# SphericalHarmonicsToColor.osl:10
+#     for (int i = 0; i < 3; ++i)
+	add		___346_i ___346_i $const9 	%line{10} %argrw{"wrr"}
+	end
