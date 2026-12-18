@@ -21,6 +21,35 @@ class RmanMesh:
               np.array_equal(self.N, other.N)) 
 
 
+def get_mats_faces(nverts, material_ids):
+    mats = {}                                                                                                                                                    
+    unique_ids = np.unique(material_ids)                                                                                                                         
+    for mat_id in unique_ids:      
+        mats[int(mat_id)] = np.where(material_ids == mat_id)[0].astype(np.int32)                                                                                                  
+    return mats    
+
+def is_multi_material(ob, mesh):
+    if len(ob.data.materials) < 2 or len(mesh.polygons) == 0:
+        return False
+
+    # use 0 as the first material index not the material
+    # index of the first polygon
+    # all the faces could be set to a different material
+    first_mat = 0 #mesh.polygons[0].material_index
+    has_geo_nodes = any(m.type == 'NODES' for m in ob.original.modifiers)
+    if has_geo_nodes:
+        # if this object has geometry nodes, the material used is the last one
+        first_mat = len(ob.material_slots)-1
+    material_ids = np.zeros(len(mesh.polygons), dtype=np.int32)                                                                                                  
+    mesh.polygons.foreach_get("material_index", material_ids)                                                                                                    
+    return not np.all(material_ids == first_mat)
+
+def get_material_ids(ob, geo):        
+    fast_material_ids = np.zeros(len(geo.polygons), dtype=np.int32)
+    geo.polygons.foreach_get("material_index", fast_material_ids)
+    material_ids = fast_material_ids
+    return material_ids
+
 def get_mesh_points_(mesh):
     '''
     Get just the points for the input mesh.

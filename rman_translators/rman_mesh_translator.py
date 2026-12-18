@@ -14,29 +14,6 @@ import math
 import bmesh
 import numpy as np
 
-def _get_mats_faces_(nverts, material_ids):
-    mats = {}                                                                                                                                                    
-    unique_ids = np.unique(material_ids)                                                                                                                         
-    for mat_id in unique_ids:      
-        mats[int(mat_id)] = np.where(material_ids == mat_id)[0].astype(np.int32)                                                                                                  
-    return mats    
-
-def _is_multi_material_(ob, mesh):
-    if len(ob.data.materials) < 2 or len(mesh.polygons) == 0:
-        return False
-
-    # use 0 as the first material index not the material
-    # index of the first polygon
-    # all the faces could be set to a different material
-    first_mat = 0 #mesh.polygons[0].material_index
-    has_geo_nodes = any(m.type == 'NODES' for m in ob.original.modifiers)
-    if has_geo_nodes:
-        # if this object has geometry nodes, the material used is the last one
-        first_mat = len(ob.material_slots)-1
-    material_ids = np.zeros(len(mesh.polygons), dtype=np.int32)                                                                                                  
-    mesh.polygons.foreach_get("material_index", material_ids)                                                                                                    
-    return not np.all(material_ids == first_mat)
-
 # requires facevertex interpolation
 def _get_mesh_uv_(mesh, name="", ob=None):
     uvs = []
@@ -131,12 +108,6 @@ def _get_mesh_vgroup_(ob, mesh, name=""):
         except RuntimeError:                                                                                  
             pass                                                                                                                                                 
     return weights    
-
-def _get_material_ids(ob, geo):        
-    fast_material_ids = np.zeros(len(geo.polygons), dtype=np.int32)
-    geo.polygons.foreach_get("material_index", fast_material_ids)
-    material_ids = fast_material_ids
-    return material_ids
 
 def _export_reference_pose(ob, rman_sg_mesh, rm, rixparams):
     rman__Pref = None
@@ -472,7 +443,7 @@ class RmanMeshTranslator(RmanTranslator):
         rman_sg_mesh.nverts = numnverts
 
         sg_node.Define( npolys, npoints, numnverts )
-        rman_sg_mesh.is_multi_material = _is_multi_material_(ob, mesh)
+        rman_sg_mesh.is_multi_material = mesh_utils.is_multi_material(ob, mesh)
             
         primvar = sg_node.GetPrimVars()
         primvar.Clear()
@@ -505,9 +476,9 @@ class RmanMeshTranslator(RmanTranslator):
         super().export_object_primvars(ob, primvar)
 
         if rman_sg_mesh.is_multi_material:
-            material_ids = _get_material_ids(ob, mesh)
+            material_ids = mesh_utils.get_material_ids(ob, mesh)
             i = 1
-            mat_faces_dict = _get_mats_faces_(nverts, material_ids)
+            mat_faces_dict = mesh_utils.get_mats_faces(nverts, material_ids)
             min_idx = min(mat_faces_dict.keys()) # find the minimun material index
             for mat_id, faces in mat_faces_dict.items():
                 # If the face has a mat index that is higher than the number of

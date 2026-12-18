@@ -2,6 +2,7 @@ import bpy
 import os 
 import math
 import mathutils
+import numpy as np
 
 from bpy.props import StringProperty, BoolProperty, FloatProperty, EnumProperty, IntProperty
 from ..rfb_utils import register_utils
@@ -11,6 +12,92 @@ from ..rfb_logger import rfb_log
 from ..rfb_utils.property_utils import __GAINS_TO_ENABLE__, __LOBES_ENABLE_PARAMS__
 from pxr import Usd, UsdShade, UsdGeom, UsdLux, Sdf
 from pxr import Gf, Vt, Kind
+from contextlib import contextmanager
+
+@contextmanager
+def render_evaluation_context(context, evaluation_mode='VIEWPORT', objects=None, selected_objects_only=False):
+    if evaluation_mode == 'VIEWPORT':
+        depsgraph = context.evaluated_depsgraph_get()
+        depsgraph.update()
+        yield depsgraph      
+        return  
+        
+    target_objects = list(objects) if objects is not None else list(context.scene.objects)
+    selected_set = set(context.selected_objects) if selected_objects_only else set()
+    orig_active = context.view_layer.objects.active
+
+    # 1. Pure snapshot pass
+    saved_state = []
+    for obj in target_objects:
+        mods = []
+        for mod in obj.modifiers:
+            mod_entry = {"mod": mod, "show_viewport": mod.show_viewport}
+            if mod.type in {'SUBSURF', 'MULTIRES'}:
+                mod_entry["levels"] = mod.levels
+            mods.append(mod_entry)
+
+        saved_state.append({
+            "obj": obj,
+            "hide_viewport": obj.hide_viewport,
+            "modifiers": mods,
+        })
+
+    # 2. Mutate + evaluate + restore
+    try:
+        for obj_state in saved_state:
+            obj = obj_state["obj"]
+
+            if selected_objects_only and obj in selected_set:
+                # Keep explicitly selected objects visible so wm.usd_export includes them
+                obj.hide_viewport = False
+            else:
+                obj.hide_viewport = obj.hide_render
+
+            for mod_state in obj_state["modifiers"]:
+                mod = mod_state["mod"]
+                mod.show_viewport = mod.show_render
+                if "levels" in mod_state:
+                    mod.levels = mod.render_levels
+
+        # Re-assert selection in case unhiding/hiding altered view_layer selection
+        if selected_objects_only:
+            for obj in selected_set:
+                obj.select_set(True)
+            if orig_active in selected_set:
+                context.view_layer.objects.active = orig_active
+
+        depsgraph = context.evaluated_depsgraph_get()
+        depsgraph.update()
+        yield depsgraph
+
+    finally:
+        for obj_state in saved_state:
+            obj = obj_state["obj"]
+            try:
+                obj.hide_viewport = obj_state["hide_viewport"]
+            except ReferenceError:
+                continue
+
+            for mod_state in obj_state["modifiers"]:
+                mod = mod_state["mod"]
+                try:
+                    mod.show_viewport = mod_state["show_viewport"]
+                    if "levels" in mod_state:
+                        mod.levels = mod_state["levels"]
+                except ReferenceError:
+                    continue
+
+        # Restore original selection and active object after un-hiding
+        if selected_objects_only:
+            for obj in selected_set:
+                try:
+                    obj.select_set(True)
+                except ReferenceError:
+                    continue
+            try:
+                context.view_layer.objects.active = orig_active
+            except ReferenceError:
+                pass
 
 class PRMAN_OT_ImportUSDAssets(bpy.types.Operator):
     """Import RenderMan Assets from a USD file"""
@@ -55,6 +142,7 @@ class PRMAN_OT_ImportUSDAssets(bpy.types.Operator):
             return {'CANCELLED'}
         
         # first, import the geometry, cameras etc.
+        objects_before = set(bpy.data.objects)
         bpy.ops.wm.usd_import(
             filepath=self.filepath,
             scale=self.properties.scale,
@@ -62,7 +150,9 @@ class PRMAN_OT_ImportUSDAssets(bpy.types.Operator):
             import_materials=False
         )        
 
-        result = import_materials_from_usd(self.filepath, context, self.assign_to_objects)
+        new_objects = [ob for ob in bpy.data.objects if ob not in objects_before]
+        result = import_materials_from_usd(self.filepath, context, self.assign_to_objects,
+                                           new_objects=new_objects)
         if result['error']:
             self.report({'ERROR'}, result['error'])
             return {'CANCELLED'}
@@ -99,7 +189,7 @@ class PRMAN_OT_ImportUSDAssets(bpy.types.Operator):
         return {'FINISHED'}
 
 
-def import_materials_from_usd(filepath, context, assign_to_objects=True):
+def import_materials_from_usd(filepath, context, assign_to_objects=True, new_objects=None):
     """Main entry point for USD material import.
 
     Returns:
@@ -120,7 +210,7 @@ def import_materials_from_usd(filepath, context, assign_to_objects=True):
         return result
 
     # Collect material bindings: {material_path: [geometry_prim_paths]}
-    bindings = collect_material_bindings(stage)
+    bindings, subset_bindings = collect_material_bindings(stage)
     rfb_log().info(f"Found {len(bindings)} material binding(s) in USD file")
 
     if not bindings:
@@ -159,8 +249,14 @@ def import_materials_from_usd(filepath, context, assign_to_objects=True):
 
     # Assign materials to objects
     if assign_to_objects:
+        lookups = [_build_objects_by_name(new_objects or []),
+                   _build_objects_by_name(bpy.data.objects)]
         result['bindings_applied'] = bind_materials_to_objects(
-            bindings, created_materials, context
+            bindings, created_materials, context, lookups=lookups
+        )
+        # Applied after the whole-object pass so the slot rebuild wins
+        result['bindings_applied'] += _apply_subset_bindings(
+            stage, subset_bindings, created_materials, lookups
         )
 
     return result
@@ -225,11 +321,18 @@ def apply_rman_attributes_from_usd(stage):
                 if 'riattr' not in prop_meta and 'primvar' not in prop_meta:
                     continue
 
-                if 'riattr' in prop_meta and name == prop_meta['riattr']:
-                    setattr(bl_obj.renderman, prop_nm, value)
-                    is_set = True
-                elif 'primvar' in prop_meta and name == prop_meta['primvar']:
-                    setattr(bl_obj.renderman, prop_nm, value)
+                try:
+                    if ('riattr' in prop_meta and name == prop_meta['riattr']) or ('primvar' in prop_meta and name == prop_meta['primvar']):
+                        if isinstance(getattr(bl_obj.renderman, prop_nm), str):
+                            value = str(value)
+                        elif isinstance(getattr(bl_obj.renderman, prop_nm), int):
+                            value = int(value)   
+                        elif isinstance(getattr(bl_obj.renderman, prop_nm), float):
+                            value = float(value)                                                   
+                        setattr(bl_obj.renderman, prop_nm, value)
+                        is_set = True
+                except Exception as e:
+                    print(f"Could not set {prop_nm} with value: {value}: {e}")
             if is_set:
                 continue
 
@@ -269,29 +372,40 @@ def collect_material_bindings(stage):
     """Traverse the USD stage and collect material bindings.
 
     Returns:
-        dict: {material_prim_path (str): [geometry_prim_paths (str), ...]}
+        tuple: (bindings, subset_bindings)
+            bindings: {material_prim_path (str): [geometry_prim_paths (str), ...]}
+            subset_bindings: {mesh_prim_path (str): [(material_prim_path, face_indices), ...]}
     """
 
     bindings = {}
+    subset_bindings = {}
 
     for prim in stage.Traverse():
         # Check geometry prims and xforms with direct bindings
-        if not (prim.IsA(UsdGeom.Gprim) or prim.IsA(UsdGeom.Subset) or prim.IsA(UsdGeom.Xform)):
+        if prim.IsA(UsdGeom.Gprim) or prim.IsA(UsdGeom.Xform):
+            binding_api = UsdShade.MaterialBindingAPI(prim)
+            bound_material, _ = binding_api.ComputeBoundMaterial()
+            if bound_material:
+                bindings.setdefault(str(bound_material.GetPath()), []).append(str(prim.GetPath()))
+
+        if not prim.IsA(UsdGeom.Mesh):
             continue
 
-        binding_api = UsdShade.MaterialBindingAPI(prim)
-        bound_material, _ = binding_api.ComputeBoundMaterial()
-        if not bound_material:
-            continue
+        # Per-face bindings via GeomSubsets
+        for subset in UsdShade.MaterialBindingAPI(prim).GetMaterialBindSubsets():
+            if subset.GetElementTypeAttr().Get() != UsdGeom.Tokens.face:
+                continue
+            bound_material, _ = UsdShade.MaterialBindingAPI(subset.GetPrim()).ComputeBoundMaterial()
+            if not bound_material:
+                continue
+            mat_path = str(bound_material.GetPath())
+            indices = subset.GetIndicesAttr().Get()
+            indices = list(indices) if indices is not None else []
+            subset_bindings.setdefault(str(prim.GetPath()), []).append((mat_path, indices))
+            # make sure the material gets created even if nothing else binds it
+            bindings.setdefault(mat_path, [])
 
-        mat_path = str(bound_material.GetPath())
-        geo_path = str(prim.GetPath())
-
-        if mat_path not in bindings:
-            bindings[mat_path] = []
-        bindings[mat_path].append(geo_path)
-
-    return bindings
+    return bindings, subset_bindings
 
 
 def read_shader_network(material_prim):
@@ -731,27 +845,49 @@ def _set_node_params(node, params, usd_dir=None):
             rfb_log().debug(f"Could not set param {param_name} on {node.name}: {e}")
 
 
-def bind_materials_to_objects(bindings, created_materials, context):
+def _build_objects_by_name(objects):
+    """Build a name -> object lookup, also indexing names without a .001 style suffix."""
+    objects_by_name = {}
+    for obj in objects:
+        objects_by_name[obj.name] = obj
+    for obj in objects:
+        base, _, suffix = obj.name.rpartition('.')
+        base_name = base if base and suffix.isdigit() else obj.name
+        if base_name not in objects_by_name:
+            objects_by_name[base_name] = obj
+    return objects_by_name
+
+
+def _find_blender_object(prim_path, lookups, obj_type=None):
+    """Find the Blender object matching a USD prim path, walking the path from the leaf up.
+
+    Each lookup is tried in order (e.g. newly imported objects before all objects).
+    """
+    parts = prim_path.strip('/').split('/')
+    for objects_by_name in lookups:
+        for candidate in reversed(parts):
+            bl_obj = objects_by_name.get(candidate)
+            if bl_obj and (obj_type is None or bl_obj.type == obj_type):
+                return bl_obj
+    return None
+
+
+def bind_materials_to_objects(bindings, created_materials, context, lookups=None):
     """Assign imported materials to Blender objects based on USD material bindings.
 
     Args:
         bindings: dict {material_path: [geometry_prim_paths]}
         created_materials: dict {material_path: bpy.types.Material}
         context: Blender context
+        lookups: list of name -> object dicts, tried in order
 
     Returns:
         int: number of bindings applied
     """
     bind_count = 0
 
-    # Build a lookup of Blender objects by name
-    objects_by_name = {}
-    for obj in bpy.data.objects:
-        objects_by_name[obj.name] = obj
-        # Also store without .001 suffix for matching
-        base_name = obj.name.rsplit('.', 1)[0] if '.' in obj.name and obj.name.rsplit('.', 1)[1].isdigit() else obj.name
-        if base_name not in objects_by_name:
-            objects_by_name[base_name] = obj
+    if lookups is None:
+        lookups = [_build_objects_by_name(bpy.data.objects)]
 
     for mat_path, geo_paths in bindings.items():
         bl_material = created_materials.get(mat_path)
@@ -759,21 +895,7 @@ def bind_materials_to_objects(bindings, created_materials, context):
             continue
 
         for geo_path in geo_paths:
-            # Extract the prim name (last path component)
-            prim_name = geo_path.rsplit('/', 1)[-1]
-
-            # Try to find matching Blender object
-            bl_obj = objects_by_name.get(prim_name)
-            if not bl_obj:
-                # Try without namespace or with parent path
-                # Blender sometimes uses parent_child naming
-                parts = geo_path.strip('/').split('/')
-                for i in range(len(parts) - 1, -1, -1):
-                    candidate = parts[i]
-                    bl_obj = objects_by_name.get(candidate)
-                    if bl_obj:
-                        break
-
+            bl_obj = _find_blender_object(geo_path, lookups)
             if not bl_obj:
                 rfb_log().debug(f"No Blender object found for USD prim: {geo_path}")
                 continue
@@ -794,6 +916,69 @@ def bind_materials_to_objects(bindings, created_materials, context):
             rfb_log().info(f"Bound material '{bl_material.name}' to object '{bl_obj.name}'")
 
     return bind_count
+
+
+def _apply_subset_bindings(stage, subset_bindings, created_materials, lookups):
+    """Rebuild material slots and per-face material indices from GeomSubset bindings.
+
+    Returns:
+        int: number of subsets applied
+    """
+    applied = 0
+
+    for mesh_path, subsets in subset_bindings.items():
+        bl_obj = _find_blender_object(mesh_path, lookups, obj_type='MESH')
+        if not bl_obj:
+            rfb_log().debug(f"No Blender mesh found for USD prim: {mesh_path}")
+            continue
+
+        mesh = bl_obj.data
+        npolys = len(mesh.polygons)
+        usd_mesh = UsdGeom.Mesh(stage.GetPrimAtPath(mesh_path))
+        counts = usd_mesh.GetFaceVertexCountsAttr().Get()
+        nfaces = len(counts) if counts is not None else 0
+        if nfaces != npolys:
+            rfb_log().warning(
+                f"Face count mismatch for '{mesh_path}' ({nfaces} in USD, {npolys} in Blender); "
+                "skipping per-face material bindings")
+            continue
+
+        fallback = None
+        mesh_mat, _ = UsdShade.MaterialBindingAPI(usd_mesh.GetPrim()).ComputeBoundMaterial()
+        if mesh_mat:
+            fallback = created_materials.get(str(mesh_mat.GetPath()))
+
+        # Slot 0 is the fallback (or empty if some faces aren't covered)
+        mesh.materials.clear()
+        mesh.materials.append(fallback)
+        slots = {}
+        for mat_path, _ in subsets:
+            bl_material = created_materials.get(mat_path)
+            if bl_material is None or bl_material in slots:
+                continue
+            slots[bl_material] = len(mesh.materials)
+            mesh.materials.append(bl_material)
+
+        ids = np.zeros(npolys, np.int32)
+        for mat_path, indices in subsets:
+            bl_material = created_materials.get(mat_path)
+            if bl_material is None:
+                continue
+            idx = np.asarray(indices, dtype=np.int64)
+            valid = (idx >= 0) & (idx < npolys)
+            if not valid.all():
+                rfb_log().warning(
+                    f"Subset for '{mat_path}' on '{mesh_path}' has {int((~valid).sum())} "
+                    "out-of-range face index(es); ignoring them")
+                idx = idx[valid]
+            ids[idx] = slots[bl_material]
+            applied += 1
+
+        mesh.polygons.foreach_set("material_index", ids)
+        mesh.update()
+        rfb_log().info(f"Applied {len(subsets)} material subset(s) to '{bl_obj.name}'")
+
+    return applied
 
 
 # --------------------------------------------------------------------------
@@ -1042,8 +1227,6 @@ def _set_light_params_from_usd(prim, light_node, usd_light_type):
     # Use UsdShade.Shader interface to read inputs
     shader = UsdShade.Shader(prim)
 
-    ri_lightfilter_prefix = 'ri:lightFilter:'
-
     for inp in shader.GetInputs():
         inp_name = inp.GetBaseName()
         value = inp.Get()
@@ -1056,8 +1239,10 @@ def _set_light_params_from_usd(prim, light_node, usd_light_type):
         if not rman_param:
             # Try direct name match (some params have same name)
             rman_param = inp_name
-            if rman_param.startswith(ri_lightfilter_prefix):
-                rman_param = rman_param[len(ri_lightfilter_prefix):]
+            for prefix in ('ri:light:', 'ri:lightFilter:'):
+                if rman_param.startswith(prefix):
+                    rman_param = rman_param[len(prefix):]
+                    break
 
         # Convert value
         value_info = _convert_usd_value(value, inp.GetTypeName())
@@ -1282,6 +1467,16 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
         options={'HIDDEN'}
     )
 
+    evaluation_mode: EnumProperty(
+        name="Evaluation Mode",
+        default='VIEWPORT',
+        items=(
+            ('VIEWPORT', 'VIEWPORT', ''),
+            ('RENDER', 'RENDER', '')
+        ),
+        description="Evaluation mode"
+    )    
+
     export_materials: BoolProperty(
         name="Export Materials",
         description="Export all RenderMan materials",
@@ -1368,6 +1563,7 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
         layout = self.layout
         box = layout.box()
         col = box.column(align=False)
+        col.prop(self, 'evaluation_mode')
         col.prop(self, "export_materials")
         col.prop(self, "export_lights")
         col.prop(self, "export_bindings")
@@ -1387,58 +1583,65 @@ class PRMAN_OT_ExportUSDAssets(bpy.types.Operator):
             self.report({'ERROR'}, "No file path specified")
             return {'CANCELLED'}
 
-        # Step 1: Export geometry via Blender's built-in USD exporter
-        if self.export_geometry:
-            try:
-                # Let Blender export geometry, cameras, etc.
-                # Skip materials (we handle those) and lights (if we're exporting RenderMan lights)
-                export_kwargs = {
-                    'filepath': self.filepath,
-                    'export_materials': False,
-                    'convert_orientation': self.convert_orientation,
-                    'export_global_forward_selection': self.export_global_forward_selection,
-                    'export_global_up_selection': self.export_global_up_selection,
-                    'selected_objects_only': self.selected_objects_only,
-                    'export_animation': self.export_animation,
-                    'incremental_frames': self.incremental_frames
-                }
-                if self.export_lights:
-                    export_kwargs['export_lights'] = False
+        with render_evaluation_context(context, evaluation_mode=self.evaluation_mode, selected_objects_only=self.selected_objects_only) as depsgraph:
 
-                bpy.ops.wm.usd_export(**export_kwargs)
-            except Exception as e:
-                self.report({'ERROR'}, f"Blender USD export failed: {e}")
+            # Step 1: Export geometry via Blender's built-in USD exporter
+            if self.export_geometry:
+                try:
+                    # Let Blender export geometry, cameras, etc.
+                    # Skip materials (we handle those) and lights (if we're exporting RenderMan lights)
+                    export_kwargs = {
+                        'filepath': self.filepath,
+                        'export_materials': False,
+                        'convert_orientation': self.convert_orientation,
+                        'export_global_forward_selection': self.export_global_forward_selection,
+                        'export_global_up_selection': self.export_global_up_selection,
+                        'selected_objects_only': self.selected_objects_only,
+                        'export_animation': self.export_animation,
+                        'incremental_frames': self.incremental_frames,
+                        'evaluation_mode': self.evaluation_mode,
+                    }
+                    if self.export_lights:
+                        export_kwargs['export_lights'] = False
+
+                    bpy.ops.wm.usd_export(**export_kwargs)
+                except Exception as e:
+                    self.report({'ERROR'}, f"Blender USD export failed: {e}")
+                    return {'CANCELLED'}
+
+            # Step 2: Append RenderMan materials and lights to the same file
+            result = export_usd_assets(
+                self.filepath, context,
+                export_materials=self.export_materials,
+                export_lights=self.export_lights,
+                export_bindings=self.export_bindings,
+                append=self.export_geometry,
+                convert_orientation=self.convert_orientation,
+                selected_objects_only=self.selected_objects_only,
+                depsgraph=depsgraph,
+                evaluation_mode=self.evaluation_mode
+            )
+
+            if result['error']:
+                self.report({'ERROR'}, result['error'])
                 return {'CANCELLED'}
 
-        # Step 2: Append RenderMan materials and lights to the same file
-        result = export_usd_assets(
-            self.filepath, context,
-            export_materials=self.export_materials,
-            export_lights=self.export_lights,
-            export_bindings=self.export_bindings,
-            append=self.export_geometry,
-            convert_orientation=self.convert_orientation,
-            selected_objects_only=self.selected_objects_only
-        )
-
-        if result['error']:
-            self.report({'ERROR'}, result['error'])
-            return {'CANCELLED'}
-
-        parts = []
-        if self.export_geometry:
-            parts.append("geometry")
-        if result['materials_exported']:
-            parts.append(f"{result['materials_exported']} material(s)")
-        if result['lights_exported']:
-            parts.append(f"{result['lights_exported']} light(s)")
-        self.report({'INFO'}, f"Exported {', '.join(parts)} to {self.filepath}")
-        return {'FINISHED'}
+            parts = []
+            if self.export_geometry:
+                parts.append("geometry")
+            if result['materials_exported']:
+                parts.append(f"{result['materials_exported']} material(s)")
+            if result['lights_exported']:
+                parts.append(f"{result['lights_exported']} light(s)")
+            self.report({'INFO'}, f"Exported {', '.join(parts)} to {self.filepath}")
+            return {'FINISHED'}
 
 
 def export_usd_assets(filepath, context, export_materials=True, export_lights=True, export_bindings=True, 
                       append=False, convert_orientation=False,
-                      selected_objects_only=False):
+                      selected_objects_only=False,
+                      depsgraph=None,
+                      evaluation_mode='VIEWPORT'):
     """Export RenderMan materials and lights to a USD file.
 
     Args:
@@ -1483,25 +1686,38 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
         mtl_path = f'{root_prefix}/mtl'
         mtl_scope = UsdGeom.Scope.Define(stage, mtl_path)
 
-        for mat in bpy.data.materials:
-            output_node = shadergraph_utils.is_renderman_nodetree(mat)
-            if not output_node:
-                continue
+        if selected_objects_only:
+            export_mat = False
+            for obj in bpy.context.selected_objects:
+                material_slots = getattr(obj, 'material_slots', None)    
+                if not material_slots:
+                    continue               
+                for mat_slot in obj.material_slots:
+                    mat = mat_slot.material
+                    if not mat:
+                        continue
+                    output_node = shadergraph_utils.is_renderman_nodetree(mat)
+                    if not output_node:
+                        continue             
+                    if mat.name in materials_map:
+                        continue       
 
-            if selected_objects_only:
-                export_mat = False
-                for obj in bpy.context.selected_objects:
-                    if mat == object_utils.get_active_material(obj):
-                        export_mat = True
-                        break
-                if not export_mat:
+                    mat_prim_path = f'{mtl_path}/{_sanitize_name(mat.name)}'
+                    success = export_material_to_usd(stage, mat, output_node, mat_prim_path)
+                    if success:
+                        materials_map[mat.name] = mat_prim_path
+                        result['materials_exported'] += 1    
+        else:        
+            for mat in bpy.data.materials:
+                output_node = shadergraph_utils.is_renderman_nodetree(mat)
+                if not output_node:
                     continue
 
-            mat_prim_path = f'{mtl_path}/{_sanitize_name(mat.name)}'
-            success = export_material_to_usd(stage, mat, output_node, mat_prim_path)
-            if success:
-                materials_map[mat.name] = mat_prim_path
-                result['materials_exported'] += 1
+                mat_prim_path = f'{mtl_path}/{_sanitize_name(mat.name)}'
+                success = export_material_to_usd(stage, mat, output_node, mat_prim_path)
+                if success:
+                    materials_map[mat.name] = mat_prim_path
+                    result['materials_exported'] += 1
 
     # Export lights
     if export_lights:
@@ -1531,10 +1747,13 @@ def export_usd_assets(filepath, context, export_materials=True, export_lights=Tr
 
     # Export material bindings
     if export_bindings and materials_map:
-        export_material_bindings(stage, materials_map)
+        export_material_bindings(stage, materials_map,
+                                 selected_objects_only=selected_objects_only,
+                                 depsgraph=depsgraph,
+                                 evaluation_mode=evaluation_mode)
 
     # Export geometry attributes
-    export_geometry_attributes(stage, selected_objects_only=selected_objects_only)
+    export_geometry_attributes(stage, selected_objects_only=selected_objects_only, evaluation_mode=evaluation_mode)
 
     stage.GetRootLayer().Save()
     rfb_log().info(f"USD export saved to: {filepath}")
@@ -1953,16 +2172,113 @@ def _set_usd_transform(prim, bl_matrix, convert_orientation=False):
     xform_op.Set(usd_matrix)
 
 
-def export_material_bindings(stage, materials_map):
+def _find_mesh_prim(prim):
+    """Return the Mesh prim for an exported object prim.
+
+    Blender writes an Xform for the object with the Mesh as a child,
+    so the name lookup usually lands on the Xform.
+    """
+    if prim.IsA(UsdGeom.Mesh):
+        return prim
+    for child in prim.GetChildren():
+        if child.IsA(UsdGeom.Mesh):
+            return child
+    return None
+
+
+def _export_material_subsets(stage, obj, obj_prim, materials_map, depsgraph):
+    """Write per-face material bindings as GeomSubsets for a multi-material mesh.
+
+    Args:
+        stage: Usd.Stage
+        obj: Blender mesh object
+        obj_prim: Usd.Prim found for the object in the stage
+        materials_map: dict {material_name: usd_material_path}
+        depsgraph: evaluated depsgraph
+
+    Returns:
+        bool: True if subsets were written
+    """
+    from ..rfb_utils.mesh_utils import is_multi_material, get_material_ids, get_mats_faces
+
+    try:
+        ob_eval = obj.evaluated_get(depsgraph)
+    except:
+        return 
+    mesh = ob_eval.to_mesh()
+    if not mesh:
+        return False
+
+    try:
+        if not is_multi_material(ob_eval, mesh):
+            return False
+
+        mesh_prim = _find_mesh_prim(obj_prim)
+        if mesh_prim is None:
+            return False
+
+        # Our face indices come from the evaluated mesh. Make sure they line
+        # up with what Blender's exporter wrote.
+        usd_nfaces = len(UsdGeom.Mesh(mesh_prim).GetFaceVertexCountsAttr().Get() or [])
+        if usd_nfaces != len(mesh.polygons):
+            rfb_log().warning(
+                f"Face count mismatch for '{obj.name}' (Blender: {len(mesh.polygons)}, "
+                f"USD: {usd_nfaces}). Skipping per-face material bindings."
+            )
+            return False
+
+        materials = ob_eval.data.materials
+        material_ids = get_material_ids(ob_eval, mesh)
+        mat_faces_dict = get_mats_faces(None, material_ids)
+
+        # Group faces by material, not slot, so slots sharing a
+        # material end up in a single subset.
+        faces_by_mat = {}
+        for mat_id, faces in mat_faces_dict.items():
+            # Out of range indices use the last material (same as Eevee/Cycles)
+            mat = materials[-1] if mat_id >= len(materials) else materials[mat_id]
+            if not mat or mat.name not in materials_map:
+                continue
+            faces_by_mat.setdefault(mat.name, []).append(faces)
+
+        if not faces_by_mat:
+            return False
+
+        binding_api = UsdShade.MaterialBindingAPI.Apply(mesh_prim)
+
+        # Remove any existing subsets so we don't end up with duplicates
+        for subset in binding_api.GetMaterialBindSubsets():
+            stage.RemovePrim(subset.GetPath())
+
+        binding_api.SetMaterialBindSubsetsFamilyType(UsdGeom.Tokens.nonOverlapping)
+        for mat_name, face_lists in faces_by_mat.items():
+            faces = np.sort(np.concatenate(face_lists))
+            subset = binding_api.CreateMaterialBindSubset(
+                _sanitize_name(mat_name), Vt.IntArray(faces.tolist()), UsdGeom.Tokens.face)
+            mat_prim = UsdShade.Material(stage.GetPrimAtPath(materials_map[mat_name]))
+            UsdShade.MaterialBindingAPI.Apply(subset.GetPrim()).Bind(mat_prim)
+
+        return True
+    finally:
+        ob_eval.to_mesh_clear()
+
+
+def export_material_bindings(stage, materials_map, selected_objects_only=False, depsgraph=None,
+                             evaluation_mode='VIEWPORT'):
     """Write material bindings for scene objects.
 
     When the stage already contains geometry (from Blender's USD export),
     finds matching prims by name and applies bindings directly. Otherwise,
-    creates over prims.
+    creates over prims. Meshes with more than one material also get
+    per-face bindings via GeomSubsets.
 
     Args:
         stage: Usd.Stage
         materials_map: dict {material_name: usd_material_path}
+        selected_objects_only: Only write bindings for selected objects
+        depsgraph: evaluated depsgraph, used for per-face material bindings
+        evaluation_mode: 'VIEWPORT' or 'RENDER'. Objects hidden in that mode
+            are not written by Blender's exporter, so we skip them too.
     """
     # Build a lookup of existing prims in the stage by name
     existing_prims = {}
@@ -1978,6 +2294,22 @@ def export_material_bindings(stage, materials_map):
     for obj in bpy.data.objects:
         if obj.type in ('LIGHT', 'CAMERA', 'SPEAKER'):
             continue
+
+        if selected_objects_only and not obj.select_get():
+            continue
+
+        # Blender's exporter doesn't write objects hidden in the evaluation mode
+        if evaluation_mode == 'RENDER' and obj.hide_render:
+            continue
+        if evaluation_mode == 'VIEWPORT' and obj.hide_viewport:
+            continue
+
+        # Per-face bindings for meshes with multiple materials. These are
+        # written on top of the whole-object binding below.
+        if obj.type == 'MESH' and depsgraph and len(obj.material_slots) > 1:
+            subset_prim = existing_prims.get(obj.name) or existing_prims.get(_sanitize_name(obj.name))
+            if subset_prim:
+                _export_material_subsets(stage, obj, subset_prim, materials_map, depsgraph)
 
         # Get assigned material
         mat = None
@@ -2022,7 +2354,7 @@ def set_prim_primvar(primvars_api, val, meta, is_riattr, ri_name):
     )
     primvar.Set(val)     
 
-def export_geometry_attributes(stage, selected_objects_only=False):
+def export_geometry_attributes(stage, selected_objects_only=False, evaluation_mode='VIEWPORT'):
     existing_prims = {}
     for prim in stage.Traverse():
         prim_name = prim.GetName()
@@ -2041,7 +2373,15 @@ def export_geometry_attributes(stage, selected_objects_only=False):
         if selected_objects_only and not obj.select_get():
             continue
 
+        # Blender's exporter doesn't write objects hidden in the evaluation mode
+        if evaluation_mode == 'RENDER' and obj.hide_render:
+            continue
+        if evaluation_mode == 'VIEWPORT' and obj.hide_viewport:
+            continue        
+
         obj_prim = existing_prims.get(obj.name) or existing_prims.get(_sanitize_name(obj.name))
+        if obj_prim is None:
+            continue
         rm = getattr(obj, 'renderman', None)
         if rm is None:
             continue
