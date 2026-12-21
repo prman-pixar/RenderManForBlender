@@ -179,12 +179,9 @@ def prototype_key(ob):
         if ob.is_instance:
             if ob.object.data:
                 if isinstance(ob.object.data, bpy.types.Mesh): 
-                    if ob.object.data == 'Mesh' or ob.object.data.name == 'Mesh':
-                        # see below about gpu_acceleration bug
-                        data_ob = bpy.data.objects[ob.object.name]
-                        if data_ob.original.data:
-                            return '%s-MESH-DATA' % data_ob.original.data.name_full
-                        return '%s-MESH-DATA' % ob.object.data.name_full
+                    data_ob = bpy.data.objects[ob.object.name]
+                    if data_ob.original.data:
+                        return '%s-MESH-DATA' % data_ob.original.data.name_full                    
                     return '%s-%s-DATA' % (ob.object.type, ob.object.data.name_full)
                 elif isinstance(ob.object.data, bpy.types.Curves):
                     # see below about gpu_acceleration bug
@@ -216,8 +213,8 @@ def prototype_key(ob):
                 We can remove this once this gets fixed in Blender: 
                 https://projects.blender.org/blender/blender/issues/111393
                 '''
-                if ob.object.data == 'Mesh' or ob.object.data.name == 'Mesh':
-                    data_ob = bpy.data.objects[ob.object.name]
+                data_ob = bpy.data.objects[ob.object.name]
+                if data_ob.original.data:
                     return '%s-MESH-DATA' % data_ob.original.data.name_full
                 return '%s-%s-DATA' % (ob.object.type, ob.object.data.name_full) 
 
@@ -247,8 +244,8 @@ def prototype_key(ob):
             We can remove this once this gets fixed in Blender: 
             https://projects.blender.org/blender/blender/issues/111393
             '''
-            if ob.data == 'Mesh'  or ob.data.name == 'Mesh':
-                data_ob = bpy.data.objects[ob.name]
+            data_ob = bpy.data.objects[ob.name]
+            if data_ob.original.data:
                 return '%s-MESH-DATA' % data_ob.original.data.name_full
             return '%s-%s-DATA' % (ob.type, ob.data.name_full)
 
