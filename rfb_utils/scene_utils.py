@@ -6,6 +6,7 @@ from ..rman_constants import RMAN_GLOBAL_VOL_AGGREGATE, BLENDER_50
 from ..rfb_logger import rfb_log
 import bpy
 import math
+import numpy as np
 
 # ------------- Atom's helper functions -------------
 GLOBAL_ZERO_PADDING = 5
@@ -42,9 +43,10 @@ class BlAttribute:
         self.rman_detail = None
         self.array_len = -1
         self.values = []
+        self.color_has_alpha = False
 
     @staticmethod
-    def parse_attribute(attr, detail_map, detail_default='vertex', values_as_list=False, attrs_dict=None):
+    def parse_attribute(attr, detail_map, detail_default='vertex', values_as_list=False, keep_alpha=False):
         import numpy as np
 
         rman_attr = None
@@ -132,9 +134,13 @@ class BlAttribute:
             npoints = len(attr.data)
             values = np.zeros(npoints*4, dtype=np.float32)
             attr.data.foreach_get('color', values)
-            values = np.ascontiguousarray(values.reshape(-1, 4)[:, :3].flatten())
+            shape = 4
+            rman_attr.color_has_alpha = keep_alpha
+            if not keep_alpha:
+                values = np.ascontiguousarray(values.reshape(-1, 4)[:, :3].flatten())
+                shape = 3
             if values_as_list:
-                values = np.reshape(values, (npoints, 3))
+                values = np.reshape(values, (npoints, shape))
                 rman_attr.values = values.tolist()                
             else:
                 rman_attr.values = values            
@@ -214,7 +220,7 @@ class BlAttribute:
         return rman_attr
 
     @staticmethod
-    def parse_attributes(attrs_dict, ob, detail_map, detail_default='vertex', values_as_list=False):
+    def parse_attributes(attrs_dict, ob, detail_map, detail_default='vertex', values_as_list=False, keep_alpha=False):
         '''
         Helper function to parse an array of Blender's bpy.types.Attribute
 
@@ -224,12 +230,13 @@ class BlAttribute:
             detail_map (dict): a dictionary of ints to RenderMan detail strings 
             detail_default (str): default detail if we cannot determine what the detail should
                                   be from detail_map
+            keep_alpha (bool): for color attributes, keep the alpha component
         '''
 
         for attr in ob.data.attributes:
             if attr.name.startswith('.'):
                 continue
-            rman_attr = BlAttribute.parse_attribute(attr, detail_map=detail_map, detail_default=detail_default, values_as_list=values_as_list, attrs_dict=attrs_dict)
+            rman_attr = BlAttribute.parse_attribute(attr, detail_map=detail_map, detail_default=detail_default, values_as_list=values_as_list, keep_alpha=keep_alpha)
             if rman_attr:
                 attrs_dict[attr.name] = rman_attr     
 
@@ -237,8 +244,15 @@ class BlAttribute:
     def set_rman_primvar(primvar, rman_attr):
         if isinstance(rman_attr.values, list):
             values = rman_attr.values
+            if rman_attr.rman_type == "color" and rman_attr.color_has_alpha:
+                if len(values[0]) == 4:
+                    values = [ sublist[:3] for sublist in values]
         else:
             values = rman_attr.values.data
+            if rman_attr.rman_type == "color" and rman_attr.color_has_alpha:
+                if len(rman_attr.values) % 4 == 3:
+                    values = np.delete(rman_attr.values, slice(3, None, 4))
+                    values = values.data
         if rman_attr.array_len != -1:
             if rman_attr.rman_type == "float":
                 primvar.SetFloatArrayDetail(rman_attr.rman_name, values, rman_attr.array_len, rman_attr.rman_detail)
