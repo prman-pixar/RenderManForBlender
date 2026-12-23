@@ -613,7 +613,7 @@ def _set_rman_dspy_dict(rm_rl, dspys_dict, dspy_drv, rman_scene, expandTokens):
                         new_file_path = filePath.replace('.exr', '_%s.exr' % ch_name)
 
                     dspys_dict['displays'][dspy_name] = {
-                        'driverNode': display_driver,
+                        'driverNode': original_driver if display_driver == "quicklyNoiseless" else display_driver,
                         'originalDriver': original_driver,
                         'filePath': new_file_path,
                         'denoise': aov_denoise,
