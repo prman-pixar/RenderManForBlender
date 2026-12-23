@@ -301,7 +301,7 @@ class RfBStatsManager(object):
                 if name:
                     self.mgr.enableMetric(name, 100)         
 
-    def kill_boostap_thread(self):
+    def kill_boostrap_thread(self):
         # if the bootstrap thread is still running, kill it
         if self.boot_strap_thread:
             if self.boot_strap_thread.is_alive():
@@ -317,14 +317,15 @@ class RfBStatsManager(object):
         
         # Check if the boostrapping thread is still running
         # Shouldn't really need this, but let's just be sure.
-        self.kill_boostap_thread()
+        self.kill_boostrap_thread()
 
         self.boot_strap_thread = threading.Thread(target=self.boot_strap)
         self.boot_strap_thread.start()
         # wait BOOTSTRAP_TIMEOUT seconds
-        if not self.boot_strap_thread.join(BOOTSTRAP_TIMEOUT):
+        self.boot_strap_thread.join(BOOTSTRAP_TIMEOUT)
+        if self.boot_strap_thread.is_alive():
             # boostrap thread didn't stop, abort
-            self.kill_boostap_thread() 
+            self.kill_boostrap_thread() 
             if not self.mgr.isConnected():
                 # if we still can't connect to the stats server, abort 
                 rfb_log().debug("Giving up trying to connect to stats server: %s" % self.mgr.connectionStatusString())             
